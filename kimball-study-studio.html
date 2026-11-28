@@ -1,0 +1,897 @@
+<title>Kimball Study Studio</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Space+Grotesk:wght@500;600;700&display=swap">
+<style>
+/* Layout: fixed left rail of study modules on desktop, scrolling tab strip on phones; one working surface on the right.
+   Color language follows a star-schema diagram: amber = fact, teal = dimension, blue = interface/accent. */
+:root{
+  --bg:#f4f6fa; --surface:#ffffff; --surface2:#eceff5; --fg:#121826; --muted:#586278; --line:#dbe1ea;
+  --accent:#2a4fd6; --accent-bg:#e6ebfc; --fact:#b36a00; --fact-bg:#fff1d6; --dim:#0e7468; --dim-bg:#dff3f0;
+  --good:#15803d; --good-bg:#e0f5e7; --bad:#b42323; --bad-bg:#fde8e8; --code-bg:#0f1624; --code-fg:#d9e2f3;
+  --f-head:'Space Grotesk',system-ui,sans-serif; --f-body:'Inter',system-ui,sans-serif; --f-mono:'JetBrains Mono',ui-monospace,monospace;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#0b101a; --surface:#141b29; --surface2:#1b2434; --fg:#e8edf6; --muted:#95a1b8; --line:#283246;
+  --accent:#86a2ff; --accent-bg:#1b2750; --fact:#f2b04a; --fact-bg:#2d2310; --dim:#4fd1c1; --dim-bg:#0f2f2c;
+  --good:#4ade80; --good-bg:#10301c; --bad:#f87171; --bad-bg:#3a1717; --code-bg:#080c14; --code-fg:#d9e2f3; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#0b101a; --surface:#141b29; --surface2:#1b2434; --fg:#e8edf6; --muted:#95a1b8; --line:#283246;
+  --accent:#86a2ff; --accent-bg:#1b2750; --fact:#f2b04a; --fact-bg:#2d2310; --dim:#4fd1c1; --dim-bg:#0f2f2c;
+  --good:#4ade80; --good-bg:#10301c; --bad:#f87171; --bad-bg:#3a1717; --code-bg:#080c14; --code-fg:#d9e2f3; color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--fg);font-family:var(--f-body);font-size:15px;line-height:1.55;margin:0}
+h1,h2,h3{font-family:var(--f-head);text-wrap:balance;margin:0;line-height:1.2}
+h1{font-size:2rem;letter-spacing:-.02em} h2{font-size:1.45rem;letter-spacing:-.01em} h3{font-size:1.05rem}
+p{margin:0 0 .75em} a{color:var(--accent)}
+code,.mono{font-family:var(--f-mono);font-size:.86em}
+button{font:inherit;color:inherit;cursor:pointer}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.app{display:grid;grid-template-columns:248px minmax(0,1fr);min-height:100vh;
+  padding-left:max(0px,env(safe-area-inset-left,0px));padding-right:max(0px,env(safe-area-inset-right,0px))}
+.rail{position:sticky;top:0;align-self:start;height:100vh;overflow:auto;padding:20px 14px;border-right:1px solid var(--line);background:var(--surface);display:flex;flex-direction:column;gap:14px}
+.brand{display:flex;align-items:center;gap:10px;padding:0 6px}
+.brand svg{flex:none}
+.brand b{font-family:var(--f-head);font-size:1.05rem;line-height:1.1}
+.brand small{display:block;color:var(--muted);font-size:.72rem;font-weight:400}
+.nav{display:flex;flex-direction:column;gap:2px}
+.nav a{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:8px;color:var(--muted);text-decoration:none;font-weight:500;font-size:.9rem}
+.nav a:hover{background:var(--surface2);color:var(--fg)}
+.nav a[aria-current="page"]{background:var(--accent-bg);color:var(--accent)}
+.nav .grp{font-size:.68rem;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);padding:12px 10px 4px}
+.nav i{font-style:normal;font-family:var(--f-mono);font-size:.7rem;width:1.6em;opacity:.7}
+.railfoot{margin-top:auto;display:flex;flex-direction:column;gap:8px}
+.meter{height:6px;border-radius:99px;background:var(--surface2);overflow:hidden}
+.meter span{display:block;height:100%;background:var(--accent);width:0;transition:width .3s}
+.small{font-size:.8rem;color:var(--muted)}
+main{padding:28px max(24px,3vw) 80px;min-width:0;max-width:1100px;width:100%}
+.btn{border:1px solid var(--line);background:var(--surface);padding:7px 12px;border-radius:8px;font-weight:500;font-size:.88rem}
+.btn:hover{border-color:var(--accent)}
+.btn.pri{background:var(--accent);border-color:var(--accent);color:#fff}
+:root[data-theme="dark"] .btn.pri{color:#0b101a}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .btn.pri{color:#0b101a}}
+.btn.sm{padding:4px 9px;font-size:.8rem}
+.btn[aria-pressed="true"],.btn.on{background:var(--accent-bg);border-color:var(--accent);color:var(--accent)}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.sec-head{display:flex;flex-direction:column;gap:6px;margin-bottom:22px;max-width:70ch}
+.sec-head p{color:var(--muted);margin:0}
+.kicker{font-family:var(--f-mono);font-size:.74rem;letter-spacing:.06em;text-transform:uppercase;color:var(--accent)}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:16px 18px}
+.grid{display:grid;gap:14px}
+.g2{grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr))}
+.g3{grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr))}
+.stack{display:flex;flex-direction:column;gap:14px}
+.pill{display:inline-block;font-size:.72rem;font-weight:600;padding:2px 8px;border-radius:99px;background:var(--surface2);color:var(--muted)}
+.pill.fact{background:var(--fact-bg);color:var(--fact)} .pill.dim{background:var(--dim-bg);color:var(--dim)}
+.pill.acc{background:var(--accent-bg);color:var(--accent)} .pill.good{background:var(--good-bg);color:var(--good)} .pill.bad{background:var(--bad-bg);color:var(--bad)}
+.tablewrap{overflow-x:auto;border:1px solid var(--line);border-radius:10px;background:var(--surface)}
+table{border-collapse:collapse;width:100%;font-size:.86rem}
+th,td{padding:8px 11px;text-align:left;border-bottom:1px solid var(--line);vertical-align:top}
+th{background:var(--surface2);font-weight:600;font-size:.78rem;white-space:nowrap}
+tr:last-child td{border-bottom:0}
+td.num{font-variant-numeric:tabular-nums;text-align:right}
+.tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:14px}
+input[type=search],input[type=text]{font:inherit;padding:8px 12px;border-radius:8px;border:1px solid var(--line);background:var(--surface);color:var(--fg);width:100%;max-width:380px}
+.flow{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:10px;position:relative}
+.flow .step{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:14px;position:relative}
+.flow .step b{font-family:var(--f-head);display:block;margin-bottom:4px}
+.flow .step .tag{font-family:var(--f-mono);font-size:.7rem;color:var(--accent)}
+details{border:1px solid var(--line);border-radius:10px;background:var(--surface)}
+details+details{margin-top:8px}
+summary{padding:11px 14px;cursor:pointer;font-weight:500;list-style:none;display:flex;gap:10px;align-items:flex-start}
+summary::-webkit-details-marker{display:none}
+summary::before{content:"+";font-family:var(--f-mono);color:var(--accent);width:1em;flex:none}
+details[open]>summary::before{content:"\2212"}
+details .body{padding:2px 16px 14px 38px}
+details .body ul{margin:.3em 0 .6em;padding-left:1.1em}
+details .body li{margin-bottom:3px}
+pre.code{background:var(--code-bg);color:var(--code-fg);border-radius:10px;padding:14px;overflow-x:auto;font-family:var(--f-mono);font-size:.8rem;line-height:1.6;margin:0}
+.codehead{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:8px;flex-wrap:wrap}
+.kw{color:#8fb0ff}.cm{color:#7f8aa3}.st{color:#8fe0b0}
+.callout{border-left:3px solid var(--accent);background:var(--accent-bg);padding:10px 14px;border-radius:0 8px 8px 0;margin:10px 0}
+.callout.warn{border-color:var(--fact);background:var(--fact-bg)}
+/* Star lab */
+.starwrap{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:16px}
+@media(max-width:860px){.starwrap{grid-template-columns:1fr}}
+svg text{font-family:var(--f-body)}
+.node{cursor:pointer}
+.node rect{fill:var(--dim-bg);stroke:var(--dim);stroke-width:1.5}
+.node.fact rect{fill:var(--fact-bg);stroke:var(--fact)}
+.node text{fill:var(--fg);font-size:12.5px;font-weight:600;pointer-events:none}
+.node .sub{font-size:10px;font-weight:400;fill:var(--muted)}
+.node:hover rect,.node.sel rect{stroke-width:3}
+.link{stroke:var(--line);stroke-width:2}
+.link.sel{stroke:var(--accent);stroke-width:3}
+.attrs{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
+.attrs span{font-family:var(--f-mono);font-size:.74rem;background:var(--surface2);padding:3px 8px;border-radius:6px}
+/* Bus */
+.bus td,.bus th{text-align:center;padding:6px 8px}
+.bus td:first-child,.bus th:first-child{text-align:left;white-space:nowrap}
+.bus td.mark{cursor:default}
+.bus tr.sel td{background:var(--accent-bg)}
+.bus tr{cursor:pointer}
+.bus td.shared{background:var(--dim-bg);color:var(--dim);font-weight:700}
+/* ETL */
+.etlgrid{display:grid;gap:8px;grid-template-columns:repeat(auto-fill,minmax(min(100%,210px),1fr))}
+.etl{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:10px 12px;text-align:left;display:flex;gap:10px;align-items:flex-start}
+.etl .n{font-family:var(--f-mono);font-size:.72rem;color:var(--muted);flex:none;padding-top:2px;width:1.8em}
+.etl b{font-size:.84rem;font-weight:600;line-height:1.3}
+.etl[aria-pressed="true"]{border-color:var(--accent);background:var(--accent-bg)}
+.etl.g-e{border-top:3px solid #6e8bff}.etl.g-c{border-top:3px solid var(--dim)}.etl.g-d{border-top:3px solid var(--fact)}.etl.g-m{border-top:3px solid #b57af0}
+/* Flashcard */
+.fc{perspective:1200px;max-width:640px}
+.fc-inner{position:relative;min-height:230px;transition:transform .45s;transform-style:preserve-3d}
+.fc.flip .fc-inner{transform:rotateY(180deg)}
+.fc-face{position:absolute;inset:0;backface-visibility:hidden;display:flex;flex-direction:column;justify-content:center;gap:10px;padding:26px;border-radius:14px;border:1px solid var(--line);background:var(--surface)}
+.fc-back{transform:rotateY(180deg);background:var(--accent-bg);border-color:var(--accent)}
+.fc-face .q{font-family:var(--f-head);font-size:1.25rem;line-height:1.35}
+@media(prefers-reduced-motion:reduce){.fc-inner{transition:none}.meter span{transition:none}}
+/* Quiz */
+.opt{display:block;width:100%;text-align:left;padding:10px 14px;border:1px solid var(--line);border-radius:10px;background:var(--surface);margin-top:8px}
+.opt:hover:not([disabled]){border-color:var(--accent)}
+.opt.right{background:var(--good-bg);border-color:var(--good)}
+.opt.wrong{background:var(--bad-bg);border-color:var(--bad)}
+/* SCD */
+.scd-tabs .btn{min-width:2.4rem}
+.chg{background:var(--fact-bg)}
+.old{opacity:.55;text-decoration:line-through}
+/* Chapters */
+.chap{display:grid;grid-template-columns:2.6rem minmax(0,1fr) auto;gap:12px;align-items:start}
+.chap .no{font-family:var(--f-head);font-weight:700;font-size:1.3rem;color:var(--accent);line-height:1.1}
+.chk{width:22px;height:22px;border-radius:6px;border:1.5px solid var(--line);background:var(--surface);display:grid;place-items:center;padding:0;font-size:.8rem;line-height:1}
+.chk[aria-pressed="true"]{background:var(--good);border-color:var(--good);color:#fff}
+.hero{display:flex;flex-direction:column;gap:14px;margin-bottom:26px}
+.hero p.lead{font-size:1.1rem;color:var(--muted);max-width:62ch;margin:0}
+.stat{display:flex;flex-direction:column;gap:2px}
+.stat b{font-family:var(--f-head);font-size:1.7rem;font-variant-numeric:tabular-nums}
+.stat span{font-size:.78rem;color:var(--muted)}
+.list{margin:.4em 0;padding-left:1.1em}.list li{margin-bottom:4px}
+.empty{color:var(--muted);padding:18px;text-align:center}
+.toast{position:fixed;left:50%;bottom:max(20px,env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--fg);color:var(--bg);padding:8px 14px;border-radius:8px;font-size:.85rem;z-index:30}
+@media(max-width:900px){
+  .app{grid-template-columns:1fr}
+  .rail{position:sticky;top:env(safe-area-inset-top,0px);height:auto;z-index:20;flex-direction:row;align-items:center;padding:8px max(16px,env(safe-area-inset-left,0px));border-right:0;border-bottom:1px solid var(--line);gap:10px}
+  .brand small,.railfoot,.nav .grp{display:none}
+  .brand b{font-size:.95rem}
+  .nav{flex-direction:row;overflow-x:auto;flex:1;gap:4px;scrollbar-width:none}
+  .nav a{white-space:nowrap;padding:7px 10px}
+  .nav i{display:none}
+  main{padding:20px max(16px,env(safe-area-inset-left,0px)) 80px max(16px,env(safe-area-inset-right,0px))}
+  h1{font-size:1.6rem}
+  .chap{grid-template-columns:2rem minmax(0,1fr) auto}
+}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:40;background:var(--surface)}
+</style>
+
+<div class="app">
+  <aside class="rail">
+    <div class="brand">
+      <svg width="30" height="30" viewBox="0 0 30 30" aria-hidden="true"><rect x="10" y="10" width="10" height="10" rx="2" fill="var(--fact-bg)" stroke="var(--fact)" stroke-width="1.6"/><rect x="1.5" y="1.5" width="7" height="7" rx="1.5" fill="var(--dim-bg)" stroke="var(--dim)" stroke-width="1.4"/><rect x="21.5" y="1.5" width="7" height="7" rx="1.5" fill="var(--dim-bg)" stroke="var(--dim)" stroke-width="1.4"/><rect x="1.5" y="21.5" width="7" height="7" rx="1.5" fill="var(--dim-bg)" stroke="var(--dim)" stroke-width="1.4"/><rect x="21.5" y="21.5" width="7" height="7" rx="1.5" fill="var(--dim-bg)" stroke="var(--dim)" stroke-width="1.4"/></svg>
+      <div><b>Kimball Study Studio</b><small>Data Warehouse Toolkit, 3rd ed.</small></div>
+    </div>
+    <nav class="nav" id="nav" aria-label="Study modules"></nav>
+    <div class="railfoot">
+      <div class="small" id="progLabel">Progress</div>
+      <div class="meter" aria-hidden="true"><span id="progBar"></span></div>
+      <div class="row"><button class="btn sm" id="themeBtn" type="button">Toggle theme</button><button class="btn sm" id="resetBtn" type="button">Reset progress</button></div>
+    </div>
+  </aside>
+  <main id="view" tabindex="-1"></main>
+</div>
+<div id="toastHost" aria-live="polite"></div>
+
+<script>
+/* ---------- helpers ---------- */
+const $=(s,r=document)=>r.querySelector(s), $$=(s,r=document)=>[...r.querySelectorAll(s)];
+const esc=s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+const store={
+  get(k,d){try{const v=localStorage.getItem('kss:'+k);return v?JSON.parse(v):d}catch(e){return d}},
+  set(k,v){try{localStorage.setItem('kss:'+k,JSON.stringify(v))}catch(e){}}
+};
+function toast(t){const h=$('#toastHost');h.innerHTML='<div class="toast">'+esc(t)+'</div>';setTimeout(()=>{h.innerHTML=''},1600)}
+function copy(text){
+  const done=()=>toast('Copied');
+  try{navigator.clipboard.writeText(text).then(done,()=>fallback())}catch(e){fallback()}
+  function fallback(){const t=document.createElement('textarea');t.value=text;document.body.appendChild(t);t.select();try{document.execCommand('copy');done()}catch(e){toast('Select and copy manually')}t.remove()}
+}
+function hl(sql){
+  return esc(sql).replace(/(--[^\n]*)/g,'<span class="cm">$1</span>')
+   .replace(/\b(SELECT|FROM|JOIN|LEFT|FULL OUTER|ON|USING|WHERE|GROUP BY|GROUP|BY|AND|OR|AS|WITH|MERGE INTO|MERGE|WHEN|MATCHED|THEN|UPDATE|SET|INSERT INTO|INSERT|VALUES|NOT EXISTS|EXISTS|BETWEEN|IS NULL|IS|NULL|CASE|END|COALESCE|NULLIF|SUM|AVG|COUNT|USING)\b/g,'<span class="kw">$1</span>')
+   .replace(/('[^']*')/g,'<span class="st">$1</span>');
+}
+
+/* ---------- data ---------- */
+const MODULES=[
+ ['Start',[['home','Home','00']]],
+ ['Learn',[['foundations','Foundations','01'],['star','Star schema lab','02'],['techniques','Technique catalog','03'],['scd','Slowly changing dims','04'],['facts','Fact table types','05'],['chapters','Chapter map','06'],['bus','Bus matrix','07'],['etl','ETL subsystems','08'],['sql','SQL patterns','09']]],
+ ['Drill',[['cards','Flashcards','10'],['quiz','Quiz','11'],['qa','Interview Q&A','12'],['practice','Exercises & plan','13']]]
+];
+
+const CHAPTERS=[
+ {n:1,t:'DW/BI and Dimensional Modeling Primer',grain:'Concepts',s:'Goals of DW/BI, the four-component Kimball architecture, star schemas vs cubes, and the myths about dimensional modeling.',p:['Source systems, ETL (kitchen), presentation area (dining room), BI applications','Presentation area must be dimensional, atomic, and bus-compliant','Kimball vs Inmon CIF vs independent marts vs hybrid','Facts: additive, semi-additive, non-additive; dimensions: wide and denormalized'],ask:'Explain a star schema simply. Kimball vs Inmon?'},
+ {n:2,t:'Kimball Dimensional Modeling Techniques Overview',grain:'Catalog',s:'The checklist chapter: every named technique, grouped by fundamentals, fact tables, dimensions, integration, SCDs, advanced dimensions and facts.',p:['Four-step design process','Conformed dimensions and the bus matrix','SCD Types 0 to 7','Bridge tables, junk/role-playing/degenerate dims, audit dimension, late arriving data'],ask:'Define any technique in two sentences with an example.'},
+ {n:3,t:'Retail Sales',grain:'POS line item',s:'The canonical example. Atomic line-item grain; date, product, store, promotion dimensions; degenerate transaction number; promotion coverage.',p:['Extended amounts are additive; unit price is not','Calendar date dimension generated in advance','Promotion is a causal dimension with a No Promotion row','Factless coverage table finds promoted items that did not sell'],ask:'Design a retail sales star schema end to end.'},
+ {n:4,t:'Inventory',grain:'Product x store x day',s:'Periodic snapshot for levels, transaction table for movements, accumulating snapshot for receiving pipeline.',p:['Quantity on hand is semi-additive across time','Inventory turns, days supply, GMROI','Sparse vs dense snapshot trade-off','Conformed product/date lets inventory join sales via drill across'],ask:'How do you model inventory levels and why not sum across days?'},
+ {n:5,t:'Procurement',grain:'PO line',s:'Purchase order transactions, supplier performance, contracts, and an accumulating snapshot for the PO lifecycle.',p:['Separate vs blended fact tables depends on grain and dimensionality','Spend under contract vs off contract','Lag facts for lead-time and on-time delivery','Open-order backlog as a complementary snapshot'],ask:'Model purchasing from requisition to payment.'},
+ {n:6,t:'Order Management',grain:'Order line',s:'Order, invoice, return and fulfillment pipeline. Header/line allocation, role-playing dates, currency, audit dimension.',p:['Allocate header facts (freight, discount) to line grain','Order, requested ship, ship, invoice dates are one date dimension in roles','Accumulating snapshot with lag facts','Dual currency facts; junk dimension for flags'],ask:'Orders have headers and lines. How do you model them?'},
+ {n:7,t:'Accounting',grain:'GL account x period',s:'General ledger snapshot and journal entry transactions, budgets, fiscal calendars, consolidation.',p:['Chart of accounts dimension with statement hierarchy','Budget at a coarser grain, compared by drill across on shrunken dimensions','Multiple fiscal calendars, signed amounts','Intercompany eliminations and currency translation'],ask:'Model financial reporting with budget vs actual.'},
+ {n:8,t:'Customer Relationship Management',grain:'Varies',s:'One enriched, conformed customer dimension. Dedup and survivorship, mini-dimensions, bridges, behavior tags, study groups.',p:['Name/address parsing, household and org hierarchies','Aggregated facts as banded dimension attributes','Bridge for multivalued attributes with weighting factors','Customer roles: bill-to, ship-to, sold-to'],ask:'How do you build a 360-degree customer view?'},
+ {n:9,t:'Human Resources Management',grain:'Employee event / month',s:'Type 2 employee profile, HR transaction events, headcount snapshot, skills bridge, management hierarchy.',p:['Manager hierarchy is ragged: bridge or pathstring','Timespan facts for salary effective ranges','Skills keyword bridge with weights','Security around compensation data'],ask:'Model an org chart and headcount over time.'},
+ {n:10,t:'Financial Services',grain:'Account x month',s:'Heterogeneous products with core and custom schemas, household and account bridges.',p:['Supertype/subtype for checking vs mortgage vs card','Household dimension; many-to-many account holders','Dimension triage to avoid too many dimensions','Balances are semi-additive'],ask:'Bank has many product types. One fact table or many?'},
+ {n:11,t:'Telecommunications',grain:'Bill line / call record',s:'Billing, usage detail, subscriptions and multi-line accounts at huge volume.',p:['Call detail records at billions per day: partition and aggregate','Plan changes via Type 2','Customer-to-service many-to-many','Churn analysis with behavior tags'],ask:'How would you handle very high-volume usage data?'},
+ {n:12,t:'Transportation',grain:'Trip leg',s:'Itineraries with multiple legs, origin and destination roles, time zones, fare allocation.',p:['Leg grain with degenerate trip ID','Origin and destination are role-playing airport dimensions','Store UTC and local time','Allocate trip-level fare to legs'],ask:'Model flights with multi-leg itineraries.'},
+ {n:13,t:'Education',grain:'Registration / pipeline',s:'Applicant pipeline accumulating snapshot, registrations, attendance, coverage facts.',p:['Applicant funnel with conversion lags','Attendance as event factless table','Course offering coverage','Cohorts via study groups'],ask:'Model admissions funnel and enrollment.'},
+ {n:14,t:'Healthcare',grain:'Claim line',s:'Billing and claims with multiple diagnoses, provider roles, clinical measurements, privacy.',p:['Diagnosis group bridge with weights','Provider as attending, referring, billing roles','Measure type dimension for varied observations','HIPAA and de-identification'],ask:'A claim has several diagnoses. How do you avoid double counting?'},
+ {n:15,t:'Electronic Commerce',grain:'Page event',s:'Clickstream: page events, sessions, referrals, step dimension, identity resolution.',p:['Page-event grain, degenerate session ID','Session summary fact complements events','Step dimension for position in session','Filter bots in ETL; join to customer via conformed dims'],ask:'Model a conversion funnel from clickstream.'},
+ {n:16,t:'Insurance',grain:'Policy txn / claim txn',s:'Policy transactions, premium snapshots, claims transactions and pipeline.',p:['Written vs earned premium','Reserves are semi-additive','Heterogeneous insured items via supertype/subtype','Loss ratio computed from additive components'],ask:'Model policies, premiums and claims.'},
+ {n:17,t:'Kimball DW/BI Lifecycle Overview',grain:'Process',s:'Roadmap: planning, requirements, then technology, data and BI application tracks in parallel, deployment, growth.',p:['Readiness assessment and sponsorship','Business requirements via interviews plus data realities','Three parallel tracks','Iterative delivery of the whole solution'],ask:'How do you kick off a DW project?'},
+ {n:18,t:'Dimensional Modeling Process and Tasks',grain:'Process',s:'Preparation, high-level model, detailed model, review and validation, documentation, run as collaborative workshops.',p:['Business owns content; modeler facilitates','Every attribute documented with SCD type and source','Validate the model by walking real business questions','Model by process, not by report'],ask:'How do you run a modeling workshop?'},
+ {n:19,t:'ETL Subsystems and Techniques',grain:'34 subsystems',s:'Extract, clean and conform, deliver, manage. The detailed technical heart of the back room.',p:['CDC options: audit columns, diff, log scraping','Surrogate key pipeline with SCD2 date-effective lookup','Error event schema and audit dimension','Late arriving data, restart/recovery, lineage'],ask:'Walk me through the ETL subsystems.'},
+ {n:20,t:'ETL System Design and Development Process',grain:'Process',s:'Plan, default strategies, logical data map, history loads, incremental loads, testing and operations.',p:['Logical data map is the central artifact','Dimensions before facts','Reconciliation: counts, sums, balances','Parallelism, partition loads, minimal logging'],ask:'How do you test and validate a warehouse load?'},
+ {n:21,t:'Big Data Analytics',grain:'Concepts',s:'Hadoop, schema on read, semi-structured data and how it coexists with the dimensional warehouse.',p:['Lake and warehouse are complementary','Think dimensionally even for big data','Conformed dimensions integrate new sources','Governance still applies'],ask:'Where does a data lake fit with Kimball?'}
+];
+
+const TECH=[
+ ['Fundamentals',[['Four-step design process','Business process, grain, dimensions, facts.'],['Business process','An operational activity that generates measurements, named like a verb (Orders, Shipments), not a department or report.'],['Grain','Exactly what one fact row represents. Declare first, at the most atomic level available.'],['Graceful extensions','Add facts, dimensions, attributes at the same grain without breaking existing queries.'],['Collaborative workshops','Business, modeler, ETL and BI together; the business owns the content.']]],
+ ['Fact table techniques',[['Additive / semi-additive / non-additive','Sum anywhere / sum except across time / never sum (store components).'],['Transaction fact table','One row per event at a point in time; the most atomic.'],['Periodic snapshot','One row per entity per period regardless of activity; dense; for balances and levels.'],['Accumulating snapshot','One row per lifecycle with milestone dates, lags; row updated as steps complete.'],['Factless fact table','Records events or coverage without numeric facts (attendance, promotion coverage).'],['Aggregate fact table / cube','Precomputed rollups using shrunken conformed dimensions; must reconcile to atomic.'],['Consolidated fact table','Facts from multiple processes at one grain in one table (actual vs forecast).'],['Conformed facts','Same business definition and units across fact tables.'],['Nulls in facts','Null measures fine; null foreign keys never. Use an Unknown row.']]],
+ ['Dimension techniques',[['Surrogate key','Meaningless integer PK; insulates from source key changes, enables Type 2, unknown rows, integration.'],['Natural / durable / supernatural key','Source key / persistent DW-assigned key that survives SCD2 versions and source merges.'],['Degenerate dimension','Identifier (order number) stored in the fact with no dimension table.'],['Junk dimension','Combines unrelated low-cardinality flags into one small dimension.'],['Role-playing dimension','One dimension used several times in a fact (order date, ship date) via views.'],['Calendar date dimension','One row per day with fiscal, holiday, weekday attributes. Smart YYYYMMDD key tolerated.'],['Outrigger','A dimension referenced from another dimension; use sparingly.'],['Snowflaked dimension','Normalized dimension; usually avoided.'],['Flags as text','Replace Y/N with "Promotion Item" / "Regular Item".'],['Null attributes','Use "Unknown" / "Not Applicable" text.']]],
+ ['Integration',[['Conformed dimension','Same meaning, attributes and keys across fact tables, or a strict subset.'],['Shrunken dimension','Rollup subset of a base dimension (Month from Date, Brand from Product).'],['Drilling across','Separate query per fact table, merged on conformed row headers.'],['Value chain','Natural flow of core activities; each step is a process and fact table.'],['Bus architecture','Incremental build by process with conformed dimensions as standard interfaces.'],['Bus matrix','Rows are processes, columns are conformed dimensions.'],['Opportunity / stakeholder matrix','Processes by business functions, used to prioritize.']]],
+ ['Advanced dimensions',[['Bridge table (multivalued)','Resolves many-to-many with group key and weighting factors summing to 1.'],['Time-varying bridge','Bridge with effective and expiration dates.'],['Mini-dimension','Splits rapidly changing banded attributes into a small dimension (Type 4).'],['Behavior tag time series','Customer scores kept as a periodic snapshot fact.'],['Behavior study group','Frozen cohort of keys reusable as a filter.'],['Aggregated facts as attributes','Lifetime spend banded as a dimension attribute.'],['Dynamic value bands','Query-time bands from a lookup table.'],['Text comment dimension','Free text kept out of the fact.'],['Multiple time zones','Store UTC and local timestamps.'],['Measure type dimension','Fact name dimension for sparse, varied measures.'],['Step dimension','Position within a sequential process.'],['Hot swappable dimension','Alternative dimension variants through views.'],['Audit dimension','Batch, source, quality score attached to each fact row.'],['Late-arriving dimension','Inferred placeholder member, updated when real data lands.']]],
+ ['Advanced facts',[['Fact surrogate key','Row ID for ETL restart, updates, audit.'],['Centipede fact table','Too many FKs from over-normalized hierarchies. Flatten them.'],['Header/line allocation','Spread header facts to lines so everything is additive at line grain.'],['Lag / duration facts','Elapsed time between milestones computed in ETL.'],['Multiple currency facts','Local and reporting currency stored together.'],['Multiple units of measure','Store quantity in each needed UoM.'],['Year-to-date facts','Avoid storing; compute in BI.'],['Timespan fact table','Effective and expiration dates on fact rows.'],['Late-arriving facts','Assign the dimension version effective at transaction time.'],['Multipass SQL','Query each fact separately then merge. Avoid fact to fact joins.']]],
+ ['Structures',[['Supertype / subtype','Core table for shared attributes, custom tables per product type.'],['Pathstring','Store full path to a node for ragged hierarchies with LIKE rollups.'],['Hierarchy bridge','Every ancestor-descendant pair with levels and top/bottom flags.'],['Real-time partition','Hot partition fed by micro-batch or streaming.']]]
+];
+
+const SCDS=[
+ {t:'0',n:'Retain original',how:'Attribute never changes after first load.',use:'Original signup channel, date of birth, original credit score.',risk:'ETL must never update it.',hist:'Original only'},
+ {t:'1',n:'Overwrite',how:'Update in place. No history.',use:'Corrections, or history is not needed.',risk:'Past reports silently change; aggregates and cubes must be rebuilt.',hist:'None'},
+ {t:'2',n:'Add new row',how:'New row, new surrogate key, with effective date, expiration date and current flag.',use:'The default workhorse for tracking history.',risk:'Dimension grows; need a durable key to follow the entity.',hist:'Full'},
+ {t:'3',n:'Add new attribute',how:'Add a previous-value or alternate column.',use:'Territory realignment; compare old and new at once.',risk:'Does not scale past a few changes.',hist:'Current + one prior'},
+ {t:'4',n:'Mini-dimension',how:'Split fast-changing banded attributes into a small dimension; fact holds both keys.',use:'Huge customer dimension with changing demographics.',risk:'Needs bands; link exists only through facts.',hist:'Via fact FK'},
+ {t:'5',n:'Mini-dim + Type 1 outrigger',how:'Type 4 plus a Type 1 pointer from base dimension to the current mini-dimension row.',use:'Want current profile on the base dimension.',risk:'Type 1 overwrite effects on aggregates.',hist:'Current via base, history via fact'},
+ {t:'6',n:'Hybrid 1+2+3',how:'Type 2 rows plus a current-value column overwritten on every version.',use:'Report both as-was and as-is from one dimension.',risk:'Heavier ETL; overwrite across versions.',hist:'Both'},
+ {t:'7',n:'Dual Type 1 and 2',how:'Fact holds the surrogate key (as-was) and the durable key joined to a current-only view (as-is).',use:'Same goal as Type 6 with simpler ETL.',risk:'Two joins per dimension.',hist:'Both'}
+];
+
+/* SCD simulator: Mia moves NY -> CA. Sales: $120 before move, $80 after. */
+const SIM={
+ before:{cols:['customer_key','customer_id','name','city'],rows:[[101,'C-77','Mia','NY']]},
+ after:{
+  '0':{cols:['customer_key','customer_id','name','city'],rows:[[101,'C-77','Mia','NY']],hi:[],report:[['NY',200]],note:'Nothing changes. All $200 reports under the original city.'},
+  '1':{cols:['customer_key','customer_id','name','city'],rows:[[101,'C-77','Mia','CA']],hi:[0],report:[['CA',200]],note:'History rewritten. The $120 spent while living in NY now reports as CA.'},
+  '2':{cols:['customer_key','customer_id','name','city','effective','expires','current'],rows:[[101,'C-77','Mia','NY','2020-01-01','2024-06-30','N'],[245,'C-77','Mia','CA','2024-07-01','9999-12-31','Y']],hi:[1],report:[['NY',120],['CA',80]],note:'Each sale joins to the version in effect when it happened. New surrogate key 245; facts keep key 101 for old sales.'},
+  '3':{cols:['customer_key','customer_id','name','city_current','city_previous'],rows:[[101,'C-77','Mia','CA','NY']],hi:[0],report:[['CA (current column)',200],['NY (previous column)',200]],note:'Both views are available for the whole history, but only one prior value is kept.'},
+  '4':{cols:['customer_key','customer_id','name','city'],rows:[[101,'C-77','Mia','NY']],hi:[],report:[['Profile band 30-50k',120],['Profile band 50-75k',80]],note:'For fast-changing attributes, not city. Illustration: income band moved 30-50k to 50-75k. Base dimension unchanged; the fact row stores the profile key valid at sale time. Mini-dimension rows: (1: 30-50k) (2: 50-75k).'},
+  '5':{cols:['customer_key','customer_id','name','city','current_profile_key'],rows:[[101,'C-77','Mia','NY',2]],hi:[0],report:[['As-was via fact profile key: 30-50k',120],['As-was via fact profile key: 50-75k',80],['As-is via base dim: 50-75k',200]],note:'Type 4 mini-dimension plus a Type 1 pointer to the current profile on the base dimension.'},
+  '6':{cols:['customer_key','customer_id','name','city_historical','city_current','effective','expires'],rows:[[101,'C-77','Mia','NY','CA','2020-01-01','2024-06-30'],[245,'C-77','Mia','CA','CA','2024-07-01','9999-12-31']],hi:[0,1],report:[['As-was (city_historical): NY',120],['As-was (city_historical): CA',80],['As-is (city_current): CA',200]],note:'Type 2 rows; the current_city column is overwritten on every version of Mia. Choose as-was or as-is per query.'},
+  '7':{cols:['dim_customer (Type 2)','customer_key','durable_key','city'],rows:[['row 1',101,'C-77','NY'],['row 2',245,'C-77','CA']],hi:[1],report:[['Join by customer_key (as-was): NY',120],['Join by customer_key (as-was): CA',80],['Join by durable_key to current view (as-is): CA',200]],note:'Fact carries both keys. Current view dim_customer_current exposes only the latest row per durable key.'}
+ }
+};
+
+const FACTS=[
+ {k:'tx',n:'Transaction',grain:'One row per event',dates:'One transaction date/time',dense:'Sparse: rows only when events occur',upd:'Insert only',ex:'POS line item, claim payment, journal line',q:'What happened?',f:'Event quantities and amounts, fully additive',pit:'Awkward for balances and status'},
+ {k:'ps',n:'Periodic snapshot',grain:'One row per entity per period',dates:'Period end date',dense:'Dense: row exists even with no activity',upd:'Insert only',ex:'Daily inventory, monthly account balance, MRR per customer',q:'What is the status at period end?',f:'Balances, levels, period totals (semi-additive)',pit:'Table size grows with entities x periods; zero rows if sparse rules not set'},
+ {k:'as',n:'Accumulating snapshot',grain:'One row per lifecycle instance',dates:'Many milestone dates (role-playing)',dense:'One row per pipeline instance',upd:'Inserted once, updated at each milestone',ex:'Order fulfillment, claim lifecycle, mortgage origination, admissions funnel',q:'How long did each step take? Where is it stuck?',f:'Milestone dates, lag facts, quantities',pit:'Only for processes with a defined, bounded pipeline'},
+ {k:'fl',n:'Factless',grain:'One row per event or coverage fact',dates:'Usually date',dense:'Depends on kind',upd:'Insert only',ex:'Student attendance; products on promotion in a store',q:'Did it happen? What could have happened?',f:'None (optional count of 1)',pit:'Coverage analysis needs NOT EXISTS against the activity table'},
+ {k:'ts',n:'Timespan',grain:'Row valid over a date range',dates:'Effective and expiration',dense:'Changes only',upd:'Close old row, insert new',ex:'Salary, policy coverage, compressed inventory',q:'What was true on date X?',f:'Values valid across the range',pit:'Point-in-time joins use BETWEEN'}
+];
+
+const BUS={dims:['Date','Product','Store','Promotion','Customer','Employee','Supplier','Warehouse'],
+ rows:[
+  ['Retail POS sales',[1,1,1,1,1,1,0,0]],
+  ['Inventory snapshot',[1,1,1,0,0,0,0,1]],
+  ['Purchase orders',[1,1,0,0,0,1,1,1]],
+  ['Order fulfillment',[1,1,0,1,1,1,0,1]],
+  ['Invoicing',[1,1,0,1,1,1,0,0]],
+  ['Customer service',[1,1,0,0,1,1,0,0]],
+  ['Supplier payments',[1,0,0,0,0,1,1,0]]
+ ]};
+
+const ETL=[
+ ['e','Data profiling','Column property, structure and content analysis before design and on an ongoing basis.'],
+ ['e','Change data capture','Audit columns, timed extracts, full diff compare, log scraping, message queue monitoring.'],
+ ['e','Extract system','Pull from files, ODBC, APIs, streams; compress, encrypt, stage.'],
+ ['c','Data cleansing system','Quality screens on columns, structures and business rules; pass, reject, stop or tag.'],
+ ['c','Error event schema','Error event fact table with screen and batch dimensions, one row per failure.'],
+ ['c','Audit dimension assembler','Attach batch ID, source, quality indicators to fact rows.'],
+ ['c','Deduplication system','Match and survivorship rules, fuzzy matching, golden record.'],
+ ['c','Conforming system','Standardize attributes across sources into conformed dimensions and facts.'],
+ ['d','Slowly changing dimension manager','Implements SCD types, with hash compare for change detection.'],
+ ['d','Surrogate key generator','Assigns integer keys independent of source; maintains natural-to-surrogate map.'],
+ ['d','Hierarchy manager','Fixed and ragged hierarchies; builds bridge tables.'],
+ ['d','Special dimensions manager','Date, junk, mini, shrunken, small static and user-maintained dimensions.'],
+ ['d','Fact table builders','Transaction, periodic snapshot and accumulating snapshot loads.'],
+ ['d','Surrogate key pipeline','Replace natural keys in facts with dimension keys; date-effective SCD2 lookup; inferred members.'],
+ ['d','Multivalued bridge builder','Group keys and weighting factors.'],
+ ['d','Late arriving data handler','Late facts get historical keys; late dimensions get inferred members.'],
+ ['d','Dimension manager system','Central authority publishing conformed dimensions.'],
+ ['d','Fact provider system','Loads facts against the current published dimensions.'],
+ ['d','Aggregate builder','Builds aggregates with shrunken conformed dimensions.'],
+ ['d','OLAP cube builder','Loads cubes from stars; Type 1 changes force reprocessing.'],
+ ['d','Data propagation manager','Delivers data to downstream and external consumers.'],
+ ['m','Job scheduler','Dependencies, calendars, restarts, SLAs.'],
+ ['m','Backup system','Backups and archives of staging and results for reload and audit.'],
+ ['m','Recovery and restart','Idempotent jobs, restart points, commit logic.'],
+ ['m','Version control','Code and metadata under source control.'],
+ ['m','Version migration','Promote dev to test to production.'],
+ ['m','Workflow monitor','Status, durations, volumes versus baselines.'],
+ ['m','Sorting system','Sort and merge as a major performance lever.'],
+ ['m','Lineage and dependency analyzer','Trace a column back to sources and forward to consumers.'],
+ ['m','Problem escalation','Alerts, runbooks, support tiers.'],
+ ['m','Parallelizing / pipelining','Use cores and partitions; avoid landing between steps.'],
+ ['m','Security system','Access control, encryption in motion and at rest, separation of duties.'],
+ ['m','Compliance manager','Provable lineage and custody; immutable archives.'],
+ ['m','Metadata repository','Business, technical and process metadata.']
+];
+
+const SQL=[
+ {t:'Typical star query',d:'Filter and group on dimension attributes, sum additive facts.',c:`SELECT d.calendar_month, p.category, s.region,
+       SUM(f.extended_sales_amount) AS sales,
+       SUM(f.extended_gross_profit) AS gross_profit
+FROM   fact_sales f
+JOIN   dim_date d    ON f.date_key    = d.date_key
+JOIN   dim_product p ON f.product_key = p.product_key
+JOIN   dim_store s   ON f.store_key   = s.store_key
+WHERE  d.calendar_year = 2024 AND p.department = 'Grocery'
+GROUP  BY d.calendar_month, p.category, s.region;`},
+ {t:'SCD Type 2 with MERGE',d:'Close changed current rows, then insert new versions.',c:`-- 1. Expire the current row when a tracked attribute changed
+MERGE INTO dim_customer d
+USING stg_customer s
+  ON d.customer_id = s.customer_id AND d.current_flag = 'Y'
+WHEN MATCHED AND (d.city <> s.city OR d.segment <> s.segment) THEN
+  UPDATE SET d.expiration_date = CURRENT_DATE - 1,
+             d.current_flag    = 'N';
+
+-- 2. Insert new versions and brand-new customers
+INSERT INTO dim_customer (customer_id, name, city, segment,
+                          effective_date, expiration_date, current_flag)
+SELECT s.customer_id, s.name, s.city, s.segment,
+       CURRENT_DATE, DATE '9999-12-31', 'Y'
+FROM stg_customer s
+LEFT JOIN dim_customer d
+  ON d.customer_id = s.customer_id AND d.current_flag = 'Y'
+WHERE d.customer_id IS NULL;`},
+ {t:'Surrogate key pipeline (date-effective)',d:'Look up the dimension version in effect on the sale date; unknown member on miss.',c:`INSERT INTO fact_sales (date_key, customer_key, product_key, qty, amount)
+SELECT d.date_key,
+       COALESCE(c.customer_key, -1),   -- Unknown member
+       COALESCE(p.product_key,  -1),
+       s.qty, s.amount
+FROM stg_sales s
+JOIN dim_date d ON d.full_date = s.sale_date
+LEFT JOIN dim_customer c
+   ON c.customer_id = s.customer_id
+  AND s.sale_date BETWEEN c.effective_date AND c.expiration_date
+LEFT JOIN dim_product p
+   ON p.sku = s.sku AND p.current_flag = 'Y';`},
+ {t:'Drill across two facts',d:'One query per fact table at the conformed grain, then merge on row headers.',c:`WITH s AS (
+  SELECT p.product_key, d.month_key, SUM(f.sales_qty) AS qty_sold
+  FROM fact_sales f JOIN dim_product p USING (product_key)
+                    JOIN dim_date d    USING (date_key)
+  GROUP BY p.product_key, d.month_key),
+i AS (
+  SELECT p.product_key, d.month_key, AVG(f.qty_on_hand) AS avg_on_hand
+  FROM fact_inventory f JOIN dim_product p USING (product_key)
+                        JOIN dim_date d    USING (date_key)
+  GROUP BY p.product_key, d.month_key)
+SELECT COALESCE(s.product_key, i.product_key) AS product_key,
+       COALESCE(s.month_key,   i.month_key)   AS month_key,
+       s.qty_sold, i.avg_on_hand,
+       s.qty_sold / NULLIF(i.avg_on_hand, 0)  AS turn_ratio
+FROM s FULL OUTER JOIN i USING (product_key, month_key);`},
+ {t:'Semi-additive: month-end balance',d:'Do not sum a snapshot across days. Filter to period end or average.',c:`SELECT p.category, SUM(f.qty_on_hand) AS month_end_on_hand
+FROM fact_inventory_snapshot f
+JOIN dim_date d    ON d.date_key = f.date_key
+JOIN dim_product p ON p.product_key = f.product_key
+WHERE d.month_key = 202403 AND d.last_day_of_month_flag = 'Y'
+GROUP BY p.category;`},
+ {t:'Promotion coverage: promoted but did not sell',d:'Factless coverage table against the sales fact.',c:`SELECT c.product_key
+FROM fact_promo_coverage c
+WHERE c.promotion_key = :promo AND c.date_key = :d AND c.store_key = :s
+  AND NOT EXISTS (
+    SELECT 1 FROM fact_sales f
+    WHERE f.product_key   = c.product_key
+      AND f.date_key      = c.date_key
+      AND f.store_key     = c.store_key
+      AND f.promotion_key = c.promotion_key);`},
+ {t:'Bridge table with weighting factors',d:'Weighted allocation avoids double counting multivalued dimensions.',c:`SELECT dx.diagnosis_name,
+       SUM(f.charge_amount * b.weighting_factor) AS weighted_charges
+FROM fact_billing f
+JOIN bridge_dx_group b ON b.dx_group_key = f.dx_group_key
+JOIN dim_diagnosis dx  ON dx.diagnosis_key = b.diagnosis_key
+GROUP BY dx.diagnosis_name;`},
+ {t:'Accumulating snapshot update',d:'The row is updated in place as each milestone arrives.',c:`UPDATE fact_order_pipeline
+SET    ship_date_key          = :ship_date_key,
+       order_to_ship_lag_days = :lag_days
+WHERE  order_number = :ord AND order_line = :line;`}
+];
+
+const CARDS=[
+ ['Four steps of dimensional design?','Select business process, declare grain, identify dimensions, identify facts.'],
+ ['Four components of the Kimball architecture?','Operational source systems, ETL system, presentation area, BI applications.'],
+ ['What must the presentation area contain?','Dimensional structures, atomic data, and conformed (bus-compliant) dimensions.'],
+ ['Additive vs semi-additive vs non-additive?','Sum across everything / sum except across time / never sum (store numerator and denominator).'],
+ ['Transaction vs periodic vs accumulating snapshot?','Event rows / one row per entity per period / one updated row per lifecycle.'],
+ ['Natural vs surrogate vs durable key?','Source system key / DW-assigned integer per row version / persistent DW key per entity across versions.'],
+ ['Why surrogate keys?','Insulate from source changes, enable SCD2, handle unknown and late-arriving members, integrate sources, smaller joins.'],
+ ['Degenerate dimension?','An identifier such as order number stored in the fact table with no dimension table.'],
+ ['Junk dimension?','One small dimension holding combinations of unrelated low-cardinality flags and indicators.'],
+ ['Role-playing dimension?','The same dimension used multiple times in a fact (order, ship, delivery date), exposed as views.'],
+ ['Conformed dimension?','Same keys, attributes and meaning across fact tables, or a strict subset; enables drill across.'],
+ ['Shrunken dimension?','A rollup subset of a base dimension (Month from Date); used for aggregates and coarser facts.'],
+ ['Mini-dimension?','Fast-changing banded attributes split into a small dimension, keyed from the fact (SCD Type 4).'],
+ ['SCD types in one line each?','0 retain, 1 overwrite, 2 new row, 3 new column, 4 mini-dimension, 5 mini + Type 1 outrigger, 6 hybrid 1+2+3, 7 dual Type 1 and 2.'],
+ ['Bridge table purpose?','Resolve many-to-many (and ragged hierarchies) with a group key and weighting factors.'],
+ ['Two kinds of factless fact tables?','Event tracking (attendance) and coverage (what could have happened, like products on promotion).'],
+ ['Audit dimension?','Metadata on each fact row: batch, source, data quality, estimation flags.'],
+ ['Header/line problem fix?','Allocate header facts down to line grain so sums are additive.'],
+ ['Centipede fact table?','A fact table with dozens of FKs caused by normalized hierarchies. Flatten into the dimension.'],
+ ['Drilling across?','Separate queries per fact table, grouped on conformed attributes, merged on row headers.'],
+ ['Bus matrix axes?','Rows are business processes; columns are conformed dimensions.'],
+ ['Value chain?','The natural flow of an organization\'s processes; each step is a fact table sharing dimensions.'],
+ ['Late-arriving fact?','Fact arrives after its event; assign the dimension version that was effective at event time.'],
+ ['Late-arriving dimension?','Fact first; create an inferred member, update when real data arrives.'],
+ ['Four ETL subsystem groups and counts?','Extract 3, Clean and conform 5, Deliver 13, Manage 13 = 34.'],
+ ['Kimball lifecycle tracks?','Technology, Data, BI Applications, in parallel after requirements.'],
+ ['Why avoid snowflaking?','More joins, less clarity, tiny storage saving relative to fact tables.'],
+ ['Why not store ratios?','Non-additive. Store additive numerator and denominator and compute the ratio at query time.'],
+ ['Why atomic grain?','Any rollup is possible; unanticipated questions still work; avoids rework.'],
+ ['Why no NULL foreign keys?','Inner joins drop rows. Use Unknown or Not Applicable dimension rows.'],
+ ['Aggregate fact table rules?','Use conformed shrunken dimensions, reconcile to atomic data, hide behind an aggregate navigator.'],
+ ['Timespan fact table?','Fact rows carry effective and expiration dates, e.g. salary or coverage.'],
+ ['Measure type dimension?','A fact-name dimension that lets many sparse measures share one value column.'],
+ ['Step dimension?','Describes position in a sequential process (page 3 of 5).'],
+ ['Behavior study group?','A frozen table of keys for a cohort, reused as a filter.'],
+ ['Semi-additive example and handling?','Inventory on hand or account balance: sum across products, average or take period-end across time.'],
+ ['Kimball vs Inmon in one line?','Bottom-up dimensional marts integrated by conformed dimensions vs top-down normalized enterprise warehouse first.'],
+ ['CDC options?','Audit columns, timed extracts, diff compare, log scraping, message queue monitoring.'],
+ ['Error event schema?','An error fact table with screen, batch and audit dimensions, one row per quality screen failure.'],
+ ['Hot swappable dimension?','Different versions of a dimension swapped in through views for different user groups.']
+];
+
+const QUIZ=[
+ {q:'Which is the FIRST step after choosing the business process?',o:['Identify the facts','Declare the grain','Identify the dimensions','Build the ETL'],a:1,w:'Grain comes second and drives the choice of dimensions and facts.'},
+ {q:'Account balance across days is best described as:',o:['Additive','Semi-additive','Non-additive','Degenerate'],a:1,w:'Sum across accounts is fine; across time use average or period end.'},
+ {q:'Which SCD type adds a new row with a new surrogate key?',o:['Type 1','Type 2','Type 3','Type 0'],a:1,w:'Type 2 preserves history with new rows.'},
+ {q:'An order number stored in the fact table with no dimension is a:',o:['Junk dimension','Outrigger','Degenerate dimension','Mini-dimension'],a:2,w:'Degenerate dimensions are identifiers without attributes.'},
+ {q:'Customer has rapidly changing income band in a 20M-row dimension. Best fit?',o:['Type 1','Type 2 on every change','Type 4 mini-dimension','Snowflake'],a:2,w:'Type 2 would explode the row count; split into a mini-dimension.'},
+ {q:'Order date, ship date and delivery date all reference one date table. This is:',o:['Conformed dimension','Role-playing dimension','Junk dimension','Bridge table'],a:1,w:'One physical dimension playing multiple roles via views.'},
+ {q:'A claim has several diagnoses. What prevents double counting?',o:['Bridge table with weighting factors','NULL keys','Snowflaking','Year-to-date facts'],a:0,w:'Weights sum to 1.0 per group.'},
+ {q:'Which fact table type is updated as milestones occur?',o:['Transaction','Periodic snapshot','Accumulating snapshot','Factless'],a:2,w:'One row per lifecycle, revisited at each milestone.'},
+ {q:'Joining two fact tables directly on shared dimension keys usually causes:',o:['Faster queries','Fan-out and double counting','Better conformance','Type 2 history'],a:1,w:'Use drill across: one query per fact, merge on conformed headers.'},
+ {q:'Why store gross profit and revenue instead of gross margin %?',o:['Storage','Margin % is non-additive','Dates','Joins'],a:1,w:'Store additive components; compute the ratio after aggregation.'},
+ {q:'The enterprise bus matrix rows are:',o:['Dimensions','Business processes','Tables of the OLTP system','Departments only'],a:1,w:'Rows are processes; columns are conformed dimensions.'},
+ {q:'Which ETL group contains the surrogate key pipeline?',o:['Extracting','Cleaning and conforming','Delivering','Managing'],a:2,w:'Delivering covers SCD manager, key pipeline, fact builders, bridges and aggregates.'},
+ {q:'A fact arrives for a customer not yet in the dimension. You:',o:['Drop the fact','Use a NULL key','Create an inferred member and update later','Reject the batch'],a:2,w:'Inferred members keep referential integrity and the fact.'},
+ {q:'A POS table with 40 foreign keys from every hierarchy level is a:',o:['Accumulating snapshot','Centipede fact table','Aggregate','Audit table'],a:1,w:'Flatten hierarchies into the dimension.'},
+ {q:'Which is true of the presentation area?',o:['Normalized 3NF only','Summaries only','Dimensional with atomic data, bus-compliant','Closed to users'],a:2,w:'That is Kimball\'s requirement.'},
+ {q:'Which technique lets you ask "which promoted products did NOT sell"?',o:['Factless coverage table','Type 3','Junk dimension','Pathstring'],a:0,w:'Coverage table plus NOT EXISTS against sales.'},
+ {q:'Header-level freight on an order. In a line-grain fact you should:',o:['Repeat it on every line','Put it on line 1 only','Allocate it across lines','Drop it'],a:2,w:'Allocation keeps sums correct and additive.'},
+ {q:'Which key persists across SCD2 versions of the same customer?',o:['Surrogate key','Durable key','Row ID','Date key'],a:1,w:'Durable (supernatural) key identifies the entity.'},
+ {q:'Kimball generally treats snowflaking as:',o:['Required','Best practice','Usually avoided','Only for facts'],a:2,w:'Denormalize for clarity and speed; outriggers sparingly.'},
+ {q:'Which is NOT a CDC method listed in the ETL chapter?',o:['Audit columns','Log scraping','Diff compare','Random sampling'],a:3,w:'Sampling does not capture changes reliably.'}
+];
+
+const QA=[
+ ['Concepts','Kimball vs Inmon?','Kimball builds dimensional models process by process, integrated by conformed dimensions, delivered incrementally to business users. Inmon builds a normalized enterprise warehouse first and derives marts. Many shops hybridize: normalized or vault integration underneath, dimensional presentation on top. Do not call either wrong.'],
+ ['Concepts','Why denormalize dimensions?','Understandability for business users, fewer joins, faster scans. Dimensions are small and change slowly, so update anomalies are cheap to manage in ETL.'],
+ ['Concepts','What is grain and why declare it first?','The business definition of one fact row. It prevents mixed grains and double counting and determines which dimensions and facts fit.'],
+ ['Concepts','Why prefer atomic grain?','Any rollup can be derived and unanticipated questions still work. Summaries cannot be drilled down.'],
+ ['Concepts','Star schema versus snowflake?','Star: denormalized dimensions one join from the fact. Snowflake: normalized dimension tables. Prefer star; use outriggers only when justified.'],
+ ['Concepts','Is the star schema still relevant with columnar cloud warehouses?','Yes for semantics: grain discipline, conformed dimensions, consistent metrics, governance. Performance pressure to denormalize is lower, and a wide table can serve as a consumption layer, but it should not replace conformed models.'],
+ ['Keys','Why surrogate keys?','Isolate from source key changes and reuse, enable Type 2, allow Unknown and inferred rows, integrate sources, shrink fact tables.'],
+ ['Keys','Why date dimension with smart key is allowed?','It is generated, never changes, and a YYYYMMDD integer supports partition pruning. Add a reserved key for unknown future dates.'],
+ ['SCD','Customer moves NY to CA. How does last year\'s sale report?','Type 1: as CA. Type 2: as NY. Types 6 and 7: either, chosen per query.'],
+ ['SCD','When do you use a mini-dimension?','Large dimension with fast-changing banded attributes (income, score). Type 2 would multiply rows, so fact stores a separate profile key.'],
+ ['SCD','How do you handle source deletes?','Soft delete: flag or expire the current row. Never delete dimension rows that facts reference.'],
+ ['SCD','What changes in the fact load with Type 2?','Lookup uses the transaction date to find the version in effect. Facts keep their original surrogate key.'],
+ ['Facts','Explain additive, semi-additive, non-additive.','Additive sums across all dimensions. Semi-additive (balances) not across time. Non-additive (ratios, prices) never; store components.'],
+ ['Facts','When do you build an accumulating snapshot?','For a bounded pipeline with milestones, to measure lags and find stuck items. Updated as milestones occur.'],
+ ['Facts','Why not join two fact tables directly?','Different grains cause fan-out. Query each fact separately at a conformed level and merge (drill across).'],
+ ['Facts','How do you model header and line data?','Grain at the line, header number as degenerate dimension, header facts allocated to lines with a rule agreed with finance.'],
+ ['Facts','Fact table with no numeric facts?','Factless: event tracking or coverage. Count rows or use NOT EXISTS.'],
+ ['Facts','Multiple currencies?','Store local and reporting currency amounts plus the rate policy; optional currency dimension and daily rate fact.'],
+ ['Facts','Time zones?','UTC and local timestamps, separate date and time-of-day dimensions.'],
+ ['Integration','How do you enforce conformance?','Data stewardship, a dimension manager in ETL that publishes dimensions once, bus matrix governance, and tests that attributes and keys match.'],
+ ['Integration','Two departments define customer differently?','Facilitate an enterprise definition; if impossible, conform shared attributes, keep role-specific attributes, map through a durable key, and document differences.'],
+ ['Integration','What is the bus matrix for?','Planning, prioritizing, communicating and governing conformed dimensions across processes.'],
+ ['Hierarchies','Fixed vs ragged hierarchy?','Fixed: flatten into dimension columns. Ragged: bridge table of ancestor-descendant pairs or a pathstring.'],
+ ['Hierarchies','Multivalued dimension and double counting?','Bridge with weights summing to 1, or report unweighted impact separately, or pick a primary value role.'],
+ ['ETL','Walk through the ETL subsystems.','Extract (profiling, CDC, extract), clean and conform (cleansing, error events, audit, dedupe, conforming), deliver (SCD, keys, hierarchies, fact builders, key pipeline, bridges, late data, aggregates, cubes), manage (scheduler, backup, restart, lineage, security, metadata).'],
+ ['ETL','How do you load huge fact tables efficiently?','Partition, bulk and parallel loads, minimal logging, drop and rebuild indexes where appropriate, incremental via CDC, avoid row-by-row updates, partition exchange.'],
+ ['ETL','How do you test a load?','Row counts, control totals against source, SK uniqueness, FK integrity, SCD2 gaps and overlaps, null checks, DQ screens, regression diffs.'],
+ ['ETL','Handling corrections to facts?','Reversal row plus new row for auditability, or update with audit trail; rebuild snapshot partitions if needed.'],
+ ['ETL','Late-arriving facts and dimensions?','Late fact: assign the version effective at event time. Late dimension: inferred member, then update.'],
+ ['Process','How do you start a DW project?','Readiness and sponsor, business interviews plus data profiling, opportunity matrix and bus matrix to prioritize, three parallel tracks, iterative delivery.'],
+ ['Process','How do you evolve a model without breaking users?','Graceful extensions: add attributes, facts and dimensions at the same grain. Never silently change grain. Version via views.'],
+ ['Modern','Where does a data lake fit?','Raw and semi-structured data and ML in the lake; curated, governed dimensional layer for BI. Conformed dimensions integrate them.'],
+ ['Modern','Kimball vs Data Vault?','Vault is a raw integration and history layer (hubs, links, satellites), good for auditability and parallel loading. Dimensional marts are commonly built on top for consumption.']
+];
+
+const EXER=[
+ {t:'Ride-share trips',steps:['Process: completed trips (plus request pipeline as accumulating snapshot)','Grain: one row per completed trip','Dimensions: date (request, pickup, dropoff roles), time of day, rider, driver (Type 2), vehicle, pickup and dropoff location (roles), trip product, promotion, payment method','Facts: distance, duration, fare, tip, tolls, platform fee, driver payout, wait time. Surge multiplier is non-additive','Degenerate: trip ID. Extras: late tips as adjustment rows, multi-currency, driver supply snapshot per city per hour']},
+ {t:'SaaS subscriptions',steps:['Facts: monthly MRR periodic snapshot, invoice line transactions, usage events, trial-to-paid accumulating snapshot','MRR movements (new, expansion, contraction, churn) as a transaction fact; derive the snapshot','Dimensions: account (Type 2, parent-child hierarchy), plan (Type 2), date, sales rep, channel, region, currency','Cohorts and churn via behavior study groups']},
+ {t:'E-commerce fulfillment',steps:['Order line transactions, shipment lines, return lines','Fulfillment accumulating snapshot with lag facts','Conformed customer, product, date shared with clickstream','Allocate header discount and shipping to lines']},
+ {t:'Hospital claims',steps:['Claim line fact with degenerate claim number','Diagnosis group bridge with weights','Provider in attending, referring, billing roles','Patient Type 2 plus mini-dimension, encounter accumulating snapshot, observations via measure type dimension']},
+ {t:'Gym memberships',steps:['Member dimension Type 2; membership periodic snapshot','Check-ins as factless event table','Class bookings: coverage (capacity) plus event (attended)','Freezes via timespan rows']}
+];
+
+const PLAN=[
+ ['Day 1','Foundations and technique catalog. Pass 20 flashcards.'],
+ ['Day 2','SCD types in the simulator, fact table types. Write the SCD2 MERGE from memory.'],
+ ['Day 3','Chapters 3 to 6 (retail, inventory, procurement, orders). Sketch each star.'],
+ ['Day 4','Chapters 7 to 10 (accounting, CRM, HR, financial services). Practice bridges and hierarchies.'],
+ ['Day 5','Skim chapters 11 to 16. Build a pattern recognition table.'],
+ ['Day 6','Chapters 17 to 20. Recite the four ETL groups and name a few subsystems in each.'],
+ ['Day 7','Chapter 21, all exercises, full quiz, mock interview aloud.']
+];
+
+/* ---------- state ---------- */
+let S={chap:store.get('chap',{}),known:store.get('known',{}),quiz:store.get('quiz',{best:0}),plan:store.get('plan',{}),qaSeen:store.get('qaSeen',{})};
+function save(){store.set('chap',S.chap);store.set('known',S.known);store.set('quiz',S.quiz);store.set('plan',S.plan);store.set('qaSeen',S.qaSeen)}
+function progress(){
+  const c=Object.values(S.chap).filter(Boolean).length, k=Object.values(S.known).filter(Boolean).length, p=Object.values(S.plan).filter(Boolean).length;
+  const total=CHAPTERS.length+CARDS.length+PLAN.length;
+  const pct=Math.round((c+k+p)/total*100);
+  $('#progBar').style.width=pct+'%';$('#progLabel').textContent='Progress '+pct+'%';
+  return {c,k,p,pct};
+}
+
+/* ---------- render ---------- */
+const V=$('#view');
+const R={};
+
+R.home=()=>{
+  const pr=progress();
+  return `<div class="hero">
+   <div class="kicker">Ralph Kimball and Margy Ross, 3rd edition, 21 chapters</div>
+   <h1>Learn the toolkit, then say it out loud.</h1>
+   <p class="lead">A working study space for data warehouse interviews. Every module ends in something you can practice: a diagram to click, a simulator to run, cards to flip, questions to answer.</p>
+   <div class="row"><a class="btn pri" href="#foundations" style="text-decoration:none">Start with foundations</a><a class="btn" href="#cards" style="text-decoration:none">Jump to flashcards</a></div>
+  </div>
+  <div class="grid g3" style="margin-bottom:22px">
+   <div class="card stat"><b>${pr.c}/21</b><span>chapters marked studied</span></div>
+   <div class="card stat"><b>${pr.k}/${CARDS.length}</b><span>flashcards known</span></div>
+   <div class="card stat"><b>${S.quiz.best}/${QUIZ.length}</b><span>best quiz score</span></div>
+  </div>
+  <div class="sec-head"><h2>The one process to memorize</h2><p>Nearly every dimensional modeling question reduces to these four decisions, in this order.</p></div>
+  <div class="flow" style="margin-bottom:26px">
+   <div class="step"><span class="tag">STEP 1</span><b>Business process</b>The activity being measured: Orders, Shipments, Claims.</div>
+   <div class="step"><span class="tag">STEP 2</span><b>Grain</b>One row per what? Atomic if possible.</div>
+   <div class="step"><span class="tag">STEP 3</span><b>Dimensions</b>Who, what, where, when, why, how of each row.</div>
+   <div class="step"><span class="tag">STEP 4</span><b>Facts</b>Numeric measurements true to the grain.</div>
+  </div>
+  <div class="sec-head"><h2>Where to spend limited time</h2></div>
+  <div class="grid g2">
+   <div class="card"><h3>One evening</h3><ul class="list"><li>Foundations, Technique catalog</li><li>SCD simulator and Fact table types</li><li>Retail sales walk-through in the Star lab</li><li>Flashcards, then the quiz</li></ul></div>
+   <div class="card"><h3>One week</h3><ul class="list"><li>Follow the 7-day plan in Exercises and plan</li><li>Mark chapters as you finish them</li><li>Redo each exercise on paper without looking</li><li>Answer Interview Q&amp;A out loud</li></ul></div>
+  </div>
+  <div class="callout warn" style="margin-top:22px"><b>Source note.</b> Content is written from knowledge of the book's structure and techniques, not copied from the PDF. Confirm exact wording and numbering in your copy before quoting.</div>`;
+};
+
+R.foundations=()=>`
+ <div class="sec-head"><div class="kicker">Chapter 1</div><h1>Foundations</h1><p>The mental model every other module builds on.</p></div>
+ <h2 style="margin-bottom:12px">Kimball DW/BI architecture</h2>
+ <div class="flow" style="margin-bottom:8px">
+  <div class="step"><span class="tag">SOURCES</span><b>Operational systems</b>OLTP, ERP, CRM, files, APIs. Outside the warehouse.</div>
+  <div class="step"><span class="tag">BACK ROOM</span><b>ETL system</b>The kitchen: extract, clean, conform, deliver. Not open to business users.</div>
+  <div class="step" style="border-color:var(--dim)"><span class="tag" style="color:var(--dim)">FRONT ROOM</span><b>Presentation area</b>Dimensional, atomic, bus-compliant. Queried directly.</div>
+  <div class="step"><span class="tag">CONSUMERS</span><b>BI applications</b>Ad hoc, reports, dashboards, analytics, ML.</div>
+ </div>
+ <p class="small" style="margin-bottom:26px">Restaurant analogy: ingredients arrive, the kitchen prepares them, the dining room serves consistent dishes, guests eat.</p>
+
+ <h2 style="margin-bottom:12px">Seven goals of a DW/BI system</h2>
+ <div class="grid g3" style="margin-bottom:26px">
+  ${['Easily accessible information','Consistent presentation','Adapts to change','Timely information','Protects information assets','Trustworthy basis for decisions','Accepted by the business'].map((g,i)=>`<div class="card"><span class="pill acc">${i+1}</span> <b style="margin-left:6px">${g}</b></div>`).join('')}
+ </div>
+
+ <h2 style="margin-bottom:12px">Four architectures compared</h2>
+ <div class="tablewrap" style="margin-bottom:26px"><table>
+  <tr><th>Architecture</th><th>Idea</th><th>Kimball's view</th></tr>
+  <tr><td>Independent data marts</td><td>Each department builds its own stovepipe</td><td><span class="pill bad">Anti-pattern</span> inconsistent definitions, no drill across</td></tr>
+  <tr><td>Inmon CIF hub-and-spoke</td><td>Normalized enterprise warehouse first, dependent marts after</td><td>Acceptable but slow to deliver; users still need a dimensional layer</td></tr>
+  <tr><td>Kimball bus</td><td>Dimensional models by process, integrated by conformed dimensions</td><td><span class="pill good">Recommended</span></td></tr>
+  <tr><td>Hybrid</td><td>Normalized integration layer feeding dimensional presentation</td><td>Fine if presentation is dimensional with atomic data</td></tr>
+ </table></div>
+
+ <h2 style="margin-bottom:12px">Fact vs dimension</h2>
+ <div class="grid g2" style="margin-bottom:26px">
+  <div class="card" style="border-top:3px solid var(--fact)"><span class="pill fact">FACT TABLE</span><ul class="list"><li>Measurements of a business event</li><li>Foreign keys plus numeric facts (plus degenerate IDs)</li><li>Deep and narrow; usually 90%+ of storage</li><li>Grain defines what a row means</li></ul></div>
+  <div class="card" style="border-top:3px solid var(--dim)"><span class="pill dim">DIMENSION TABLE</span><ul class="list"><li>Descriptive context: who, what, where, when, why, how</li><li>Surrogate key plus many text attributes</li><li>Wide, flat, denormalized; thousands to millions of rows</li><li>Attributes become filters, groupings and report labels</li></ul></div>
+ </div>
+
+ <h2 style="margin-bottom:12px">Additivity</h2>
+ <div class="tablewrap" style="margin-bottom:26px"><table>
+  <tr><th>Type</th><th>Rule</th><th>Example</th><th>Handling</th></tr>
+  <tr><td><span class="pill good">Additive</span></td><td>Sum across every dimension</td><td>Sales dollars</td><td>SUM</td></tr>
+  <tr><td><span class="pill fact">Semi-additive</span></td><td>Sum across all but time</td><td>Account balance, inventory on hand</td><td>AVG or period-end across time</td></tr>
+  <tr><td><span class="pill bad">Non-additive</span></td><td>Never sum</td><td>Margin %, unit price</td><td>Store numerator and denominator</td></tr>
+ </table></div>
+
+ <h2 style="margin-bottom:12px">Myths the book refutes</h2>
+ <div id="myths"></div>
+
+ <h2 style="margin:26px 0 12px">Common design mistakes</h2>
+ <ul class="list"><li>Not declaring grain, or mixing grains in one fact table</li><li>Designing from reports instead of processes and atomic data</li><li>Dimensions that hold only codes with no descriptions</li><li>Snowflaking everything</li><li>Too many dimensions (centipede) or no date dimension</li><li>Stovepipe marts with nonconformed dimensions</li><li>No surrogate keys, no history policy</li></ul>`;
+R.foundations.after=()=>{
+ const m=[['Dimensional models are only for summary data.','No. Atomic detail is the foundation; summaries are derived.'],['They are departmental, not enterprise.','They are organized by process, integrated by conformed dimensions.'],['They do not scale.','Billion-row fact tables are routine.'],['They only support predictable usage.','Attributes are the entry points for ad hoc questions; extensions do not break existing queries.'],['They cannot be integrated.','That is what the bus architecture does.']];
+ $('#myths').innerHTML=m.map(x=>`<details><summary>${esc(x[0])}</summary><div class="body"><b style="color:var(--good)">Myth busted.</b> ${esc(x[1])}</div></details>`).join('');
+};
+
+/* Star lab */
+const STAR={
+ center:{name:'fact_sales',sub:'grain: one POS line item',attrs:['date_key (FK)','product_key (FK)','store_key (FK)','promotion_key (FK)','cashier_key (FK)','payment_key (FK)','pos_transaction_number (degenerate)','sales_quantity','regular_unit_price','discount_unit_price','net_unit_price (non-additive)','extended_discount_amount','extended_sales_amount','extended_cost','extended_gross_profit'],note:'Store extended amounts (additive), not just unit prices. Gross profit = sales minus cost is additive; margin % is computed after summing.',q:['Sales by category by region by month','Basket analysis via transaction number','Gross profit by promotion type']},
+ dims:[
+  {name:'dim_date',sub:'When',attrs:['date_key','full_date','day_of_week','week','month','quarter','fiscal_period','holiday_flag','weekday_flag','selling_season'],note:'Generated years in advance, never derived from facts. Smart YYYYMMDD key tolerated. Plays roles in other models.',q:['Weekend vs weekday sales','Holiday lift']},
+  {name:'dim_product',sub:'What',attrs:['product_key','sku','description','brand','subcategory','category','department','package_type','size','diet_type','shelf_life'],note:'Hierarchy flattened: SKU, brand, category, department as columns. 50+ attributes is normal.',q:['Sales by brand within category','Private label vs national brands']},
+  {name:'dim_store',sub:'Where',attrs:['store_key','store_number','name','city','county','district','region','floor_plan','square_feet','open_date','remodel_date'],note:'District realignments are Type 2 candidates. Open and remodel dates can be date keys in roles.',q:['Sales per square foot','New vs mature stores']},
+  {name:'dim_promotion',sub:'Why (causal)',attrs:['promotion_key','promotion_name','price_reduction_type','ad_type','display_type','coupon_type','begin_date','end_date'],note:'Causal dimension. Includes a No Promotion row. Pair with a factless coverage table to find promoted items that did not sell.',q:['Lift: sales on vs off promotion','Which display type works']},
+  {name:'dim_cashier',sub:'Who',attrs:['cashier_key','employee_id','name','shift','tenure_band'],note:'Optional; governed by privacy rules.',q:['Throughput by shift']},
+  {name:'dim_payment',sub:'How',attrs:['payment_key','payment_method','card_type','tender_group'],note:'Low-cardinality. Could merge with other flags in a junk dimension.',q:['Share of cash vs card']}
+ ]};
+R.star=()=>`
+ <div class="sec-head"><div class="kicker">Chapter 3</div><h1>Star schema lab: retail sales</h1><p>Click any table. This is the reference design to be able to draw and narrate from memory.</p></div>
+ <div class="callout"><b>Four steps, applied.</b> Process: retail POS sales. Grain: one row per scanned product on a receipt. Dimensions: date, product, store, promotion, cashier, payment. Facts: quantity and extended amounts.</div>
+ <div class="starwrap" style="margin-top:14px">
+  <div class="card" style="padding:8px"><svg id="starsvg" viewBox="0 0 520 440" width="100%" role="img" aria-label="Retail star schema diagram"></svg></div>
+  <div class="card" id="stardetail"></div>
+ </div>`;
+R.star.after=()=>{
+ const cx=260,cy=220,r=160,svg=$('#starsvg');
+ const n=STAR.dims.length;
+ let h='';
+ STAR.dims.forEach((d,i)=>{const a=-Math.PI/2+i*2*Math.PI/n;d.x=cx+r*Math.cos(a)*1.25;d.y=cy+r*Math.sin(a)*1.1;h+=`<line class="link" data-i="${i}" x1="${cx}" y1="${cy}" x2="${d.x}" y2="${d.y}"/>`});
+ STAR.dims.forEach((d,i)=>{h+=`<g class="node" tabindex="0" role="button" data-i="${i}" aria-label="${d.name}"><rect x="${d.x-52}" y="${d.y-22}" width="104" height="44" rx="8"/><text x="${d.x}" y="${d.y-3}" text-anchor="middle">${d.name}</text><text class="sub" x="${d.x}" y="${d.y+12}" text-anchor="middle">${d.sub}</text></g>`});
+ h+=`<g class="node fact sel" tabindex="0" role="button" data-i="c" aria-label="fact_sales"><rect x="${cx-62}" y="${cy-30}" width="124" height="60" rx="10"/><text x="${cx}" y="${cy-4}" text-anchor="middle">fact_sales</text><text class="sub" x="${cx}" y="${cy+12}" text-anchor="middle">one POS line item</text></g>`;
+ svg.innerHTML=h;
+ const show=(i)=>{
+  const d=i==='c'?STAR.center:STAR.dims[i];
+  $$('.node',svg).forEach(g=>g.classList.toggle('sel',g.dataset.i===String(i)));
+  $$('.link',svg).forEach(l=>l.classList.toggle('sel',l.dataset.i===String(i)));
+  $('#stardetail').innerHTML=`<span class="pill ${i==='c'?'fact':'dim'}">${i==='c'?'FACT TABLE':'DIMENSION'}</span><h3 style="margin:8px 0">${d.name}</h3><div class="attrs">${d.attrs.map(a=>`<span>${esc(a)}</span>`).join('')}</div><p>${esc(d.note)}</p><b class="small">QUESTIONS IT ANSWERS</b><ul class="list">${d.q.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`;
+ };
+ $$('.node',svg).forEach(g=>{g.addEventListener('click',()=>show(g.dataset.i));g.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();show(g.dataset.i)}})});
+ show('c');
+};
+
+R.techniques=()=>`
+ <div class="sec-head"><div class="kicker">Chapter 2</div><h1>Technique catalog</h1><p>The highest-value chapter. Be able to define each in one or two sentences with an example.</p></div>
+ <div class="row" style="margin-bottom:14px"><input type="search" id="tsearch" placeholder="Search techniques (e.g. bridge, snapshot, audit)" aria-label="Search techniques"><span class="small" id="tcount"></span></div>
+ <div id="tlist" class="stack"></div>`;
+R.techniques.after=()=>{
+ const draw=()=>{
+  const q=$('#tsearch').value.trim().toLowerCase();let c=0;
+  $('#tlist').innerHTML=TECH.map(([g,items])=>{
+   const f=items.filter(([n,d])=>!q||(n+' '+d).toLowerCase().includes(q));c+=f.length;
+   if(!f.length)return '';
+   return `<section><h3 style="margin-bottom:8px">${g} <span class="pill">${f.length}</span></h3>${f.map(([n,d])=>`<details${q?' open':''}><summary>${esc(n)}</summary><div class="body">${esc(d)}</div></details>`).join('')}</section>`;
+  }).join('')||'<div class="empty">No techniques match that search.</div>';
+  $('#tcount').textContent=c+' techniques';
+ };
+ $('#tsearch').addEventListener('input',draw);draw();
+};
+
+R.scd=()=>`
+ <div class="sec-head"><div class="kicker">Chapter 2 and 5</div><h1>Slowly changing dimensions</h1><p>Pick a type, then apply the change. Mia lived in NY and spent $120, then moved to CA and spent $80. See what each type does to the dimension and to the report.</p></div>
+ <div class="tabs scd-tabs" id="scdtabs" role="tablist">${SCDS.map(s=>`<button class="btn" role="tab" data-t="${s.t}" aria-pressed="false">Type ${s.t}</button>`).join('')}</div>
+ <div class="grid g2" id="scdinfo" style="margin-bottom:16px"></div>
+ <div class="card">
+  <div class="row" style="justify-content:space-between;margin-bottom:10px"><h3>Simulator</h3><div class="row"><button class="btn pri sm" id="applyChg" type="button">Apply change: Mia moves NY to CA</button><button class="btn sm" id="resetChg" type="button">Reset</button></div></div>
+  <div class="tablewrap"><table id="scdtable"></table></div>
+  <h3 style="margin:16px 0 8px" class="small">REPORT: SALES BY CITY ($)</h3>
+  <div class="tablewrap"><table id="scdreport"></table></div>
+  <p class="small" id="scdnote" style="margin-top:10px"></p>
+ </div>
+ <h2 style="margin:26px 0 12px">Comparison</h2>
+ <div class="tablewrap"><table><tr><th>Type</th><th>Name</th><th>History</th><th>Use when</th><th>Watch out</th></tr>
+ ${SCDS.map(s=>`<tr><td><b>${s.t}</b></td><td>${s.n}</td><td>${s.hist}</td><td>${s.use}</td><td>${s.risk}</td></tr>`).join('')}</table></div>
+ <div class="callout warn" style="margin-top:16px"><b>Type 2 specifics.</b> Columns: surrogate key, durable/natural key, effective date, expiration date (use 9999-12-31, not NULL), current flag. Load facts by looking up the version effective on the transaction date. Decide Type 1 vs 2 per attribute, not per dimension.</div>`;
+R.scd.after=()=>{
+ let cur='2',applied=false;
+ const tbl=(el,cols,rows,hi)=>{el.innerHTML='<tr>'+cols.map(c=>`<th>${esc(c)}</th>`).join('')+'</tr>'+rows.map((r,i)=>`<tr class="${hi&&hi.includes(i)?'chg':''}">${r.map(v=>`<td>${esc(v)}</td>`).join('')}</tr>`).join('')};
+ const draw=()=>{
+  $$('#scdtabs .btn').forEach(b=>b.setAttribute('aria-pressed',b.dataset.t===cur));
+  const s=SCDS.find(x=>x.t===cur);
+  $('#scdinfo').innerHTML=`<div class="card"><span class="pill acc">TYPE ${s.t}</span><h3 style="margin:8px 0">${s.n}</h3><p>${s.how}</p><p class="small">History kept: <b>${s.hist}</b></p></div><div class="card"><b class="small">USE WHEN</b><p>${s.use}</p><b class="small">WATCH OUT</b><p style="margin:0">${s.risk}</p></div>`;
+  if(!applied){
+   tbl($('#scdtable'),SIM.before.cols,SIM.before.rows);
+   tbl($('#scdreport'),['City at time of report','Sales'],[['NY (as of today before move)',200]]);
+   $('#scdreport').querySelectorAll('td:last-child').forEach(td=>td.className='num');
+   $('#scdnote').textContent='Before the move there is one row for Mia and all $200 would report under NY. Press Apply change.';
+  } else {
+   const a=SIM.after[cur];
+   tbl($('#scdtable'),a.cols,a.rows,a.hi);
+   tbl($('#scdreport'),['Grouping','Sales'],a.report);
+   $('#scdreport').querySelectorAll('td:last-child').forEach(td=>td.className='num');
+   $('#scdnote').textContent=a.note;
+  }
+ };
+ $$('#scdtabs .btn').forEach(b=>b.addEventListener('click',()=>{cur=b.dataset.t;draw()}));
+ $('#applyChg').addEventListener('click',()=>{applied=true;draw()});
+ $('#resetChg').addEventListener('click',()=>{applied=false;draw()});
+ draw();
+};
+
+R.facts=()=>`
+ <div class="sec-head"><div class="kicker">Chapter 2</div><h1>Fact table types</h1><p>Choose by what question you must answer. Most real models combine several.</p></div>
+ <div class="tabs" id="ftabs">${FACTS.map(f=>`<button class="btn" data-k="${f.k}" aria-pressed="false">${f.n}</button>`).join('')}</div>
+ <div id="fdetail" style="margin-bottom:22px"></div>
+ <h2 style="margin-bottom:12px">Side by side</h2>
+ <div class="tablewrap"><table><tr><th></th>${FACTS.slice(0,3).map(f=>`<th>${f.n}</th>`).join('')}</tr>
+ ${[['Grain','grain'],['Dates','dates'],['Density','dense'],['Updates','upd'],['Example','ex'],['Answers','q'],['Facts','f']].map(([l,k])=>`<tr><td><b>${l}</b></td>${FACTS.slice(0,3).map(f=>`<td>${f[k]}</td>`).join('')}</tr>`).join('')}</table></div>
+ <div class="callout" style="margin-top:16px"><b>Combine them.</b> A transaction fact at atomic grain, plus periodic snapshots for status, plus an accumulating snapshot for pipelines. Transactions tell you what happened; snapshots tell you the state.</div>`;
+R.facts.after=()=>{
+ let cur='tx';
+ const draw=()=>{
+  $$('#ftabs .btn').forEach(b=>b.setAttribute('aria-pressed',b.dataset.k===cur));
+  const f=FACTS.find(x=>x.k===cur);
+  $('#fdetail').innerHTML=`<div class="grid g2"><div class="card" style="border-top:3px solid var(--fact)"><span class="pill fact">${f.n.toUpperCase()}</span><h3 style="margin:8px 0">${f.grain}</h3><p><b>Dates:</b> ${f.dates}</p><p><b>Density:</b> ${f.dense}</p><p style="margin:0"><b>Updates:</b> ${f.upd}</p></div><div class="card"><p><b>Example:</b> ${f.ex}</p><p><b>Answers:</b> ${f.q}</p><p><b>Facts:</b> ${f.f}</p><p style="margin:0"><b>Pitfall:</b> ${f.pit}</p></div></div>`;
+ };
+ $$('#ftabs .btn').forEach(b=>b.addEventListener('click',()=>{cur=b.dataset.k;draw()}));draw();
+};
+
+R.chapters=()=>`
+ <div class="sec-head"><div class="kicker">All 21 chapters</div><h1>Chapter map</h1><p>Mark each chapter when you can explain it without notes. Open one for the grain, key points and the interview question it tends to produce.</p></div>
+ <div class="row" style="margin-bottom:14px"><input type="search" id="csearch" placeholder="Filter chapters" aria-label="Filter chapters"><span class="small" id="ccount"></span></div>
+ <div id="clist"></div>`;
+R.chapters.after=()=>{
+ const draw=()=>{
+  const q=$('#csearch').value.trim().toLowerCase();
+  const list=CHAPTERS.filter(c=>!q||JSON.stringify(c).toLowerCase().includes(q));
+  $('#ccount').textContent=Object.values(S.chap).filter(Boolean).length+' of 21 studied';
+  $('#clist').innerHTML=list.map(c=>`<details${q?' open':''} data-n="${c.n}"><summary><div class="chap" style="flex:1;width:100%"><span class="no">${c.n}</span><div><b>${esc(c.t)}</b><div class="small">${esc(c.s)}</div></div><span class="pill ${S.chap[c.n]?'good':''}">${S.chap[c.n]?'studied':esc(c.grain)}</span></div></summary>
+   <div class="body"><div class="row" style="margin-bottom:8px"><span class="pill dim">Grain: ${esc(c.grain)}</span><button class="btn sm" data-mark="${c.n}" type="button">${S.chap[c.n]?'Unmark studied':'Mark studied'}</button></div><ul>${c.p.map(x=>`<li>${esc(x)}</li>`).join('')}</ul><div class="callout"><b>Likely question:</b> ${esc(c.ask)}</div></div></details>`).join('')||'<div class="empty">No chapters match.</div>';
+  $$('#clist [data-mark]').forEach(b=>b.addEventListener('click',e=>{e.preventDefault();const n=b.dataset.mark;S.chap[n]=!S.chap[n];save();progress();const open=$$('#clist details[open]').map(d=>d.dataset.n);draw();open.forEach(o=>{const d=$(`#clist details[data-n="${o}"]`);if(d)d.open=true})}));
+ };
+ $('#csearch').addEventListener('input',draw);draw();
+};
+
+R.bus=()=>`
+ <div class="sec-head"><div class="kicker">Chapter 2</div><h1>Enterprise bus matrix</h1><p>Click two or more processes (rows). Teal cells show the conformed dimensions they share, which is exactly what makes drilling across possible.</p></div>
+ <div class="tablewrap"><table class="bus" id="bustable"></table></div>
+ <div class="card" style="margin-top:14px" id="busout"></div>
+ <h2 style="margin:24px 0 10px">What the matrix is for</h2>
+ <div class="grid g3"><div class="card"><b>Plan</b><p class="small" style="margin:4px 0 0">Choose the next row to build; every row reuses existing columns.</p></div><div class="card"><b>Communicate</b><p class="small" style="margin:4px 0 0">One page that business and IT both read.</p></div><div class="card"><b>Govern</b><p class="small" style="margin:4px 0 0">Each column has a steward who owns the single conformed definition.</p></div></div>`;
+R.bus.after=()=>{
+ const sel=new Set([0,3]);
+ const draw=()=>{
+  const idx=[...sel];
+  const shared=BUS.dims.map((d,j)=>idx.length>1&&idx.every(i=>BUS.rows[i][1][j]));
+  $('#bustable').innerHTML='<tr><th>Business process</th>'+BUS.dims.map(d=>`<th>${d}</th>`).join('')+'</tr>'+BUS.rows.map((r,i)=>`<tr class="${sel.has(i)?'sel':''}" data-i="${i}" tabindex="0"><td>${r[0]}</td>${r[1].map((v,j)=>`<td class="mark ${sel.has(i)&&shared[j]?'shared':''}">${v?'●':''}</td>`).join('')}</tr>`).join('');
+  const names=idx.map(i=>BUS.rows[i][0]);
+  const sd=BUS.dims.filter((d,j)=>shared[j]);
+  $('#busout').innerHTML=idx.length<2?'<span class="small">Select at least two rows.</span>':`<b>${names.join(' + ')}</b><p style="margin:6px 0 0">Shared conformed dimensions: ${sd.length?sd.map(x=>`<span class="pill dim">${x}</span>`).join(' '):'<span class="pill bad">none</span> These facts cannot be drilled across without a conformed dimension.'}</p>${sd.length?`<p class="small" style="margin:8px 0 0">Run one query per fact table grouped by ${sd.join(', ')} attributes, then merge on those row headers.</p>`:''}`;
+  $$('#bustable tr[data-i]').forEach(tr=>{const f=()=>{const i=+tr.dataset.i;sel.has(i)?sel.delete(i):sel.add(i);draw()};tr.addEventListener('click',f);tr.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();f()}})});
+ };
+ draw();
+};
+
+R.etl=()=>`
+ <div class="sec-head"><div class="kicker">Chapter 19</div><h1>The 34 ETL subsystems</h1><p>Four groups: Extract 3, Clean and conform 5, Deliver 13, Manage 13. Naming a few per group is a strong interview answer.</p></div>
+ <div class="tabs" id="etabs"><button class="btn on" data-g="all">All 34</button><button class="btn" data-g="e">Extract (3)</button><button class="btn" data-g="c">Clean and conform (5)</button><button class="btn" data-g="d">Deliver (13)</button><button class="btn" data-g="m">Manage (13)</button></div>
+ <div class="etlgrid" id="egrid"></div>
+ <div class="card" id="edetail" style="margin-top:14px"><span class="small">Select a subsystem.</span></div>`;
+R.etl.after=()=>{
+ let g='all',sel=null;
+ const nm={e:'Extract',c:'Clean and conform',d:'Deliver',m:'Manage'};
+ const draw=()=>{
+  $$('#etabs .btn').forEach(b=>b.classList.toggle('on',b.dataset.g===g));
+  $('#egrid').innerHTML=ETL.map((x,i)=>({x,i})).filter(o=>g==='all'||o.x[0]===g).map(({x,i})=>`<button class="etl g-${x[0]}" data-i="${i}" aria-pressed="${sel===i}"><span class="n">${i+1}</span><b>${x[1]}</b></button>`).join('');
+  $$('#egrid .etl').forEach(b=>b.addEventListener('click',()=>{sel=+b.dataset.i;draw();const x=ETL[sel];$('#edetail').innerHTML=`<span class="pill acc">${nm[x[0]]}</span> <span class="small">subsystem ${sel+1}</span><h3 style="margin:6px 0">${x[1]}</h3><p style="margin:0">${x[2]}</p>`}));
+ };
+ $$('#etabs .btn').forEach(b=>b.addEventListener('click',()=>{g=b.dataset.g;draw()}));draw();
+};
+
+R.sql=()=>`
+ <div class="sec-head"><div class="kicker">Practice</div><h1>SQL patterns</h1><p>Standard SQL, with Postgres-style details where noted. Type these from memory once; interviewers often ask for the SCD2 load and the drill-across query.</p></div>
+ <div class="stack">${SQL.map((s,i)=>`<div class="card"><div class="codehead"><div><h3>${s.t}</h3><div class="small">${s.d}</div></div><button class="btn sm" data-copy="${i}" type="button">Copy</button></div><pre class="code">${hl(s.c)}</pre></div>`).join('')}</div>`;
+R.sql.after=()=>{$$('[data-copy]').forEach(b=>b.addEventListener('click',()=>copy(SQL[+b.dataset.copy].c)))};
+
+R.cards=()=>`
+ <div class="sec-head"><div class="kicker">Drill</div><h1>Flashcards</h1><p>Say the answer out loud before flipping. Cards you mark known are saved on this device.</p></div>
+ <div class="row" style="margin-bottom:14px"><button class="btn" id="fcShuffle" type="button">Shuffle</button><button class="btn" id="fcUnknown" type="button" aria-pressed="false">Only unknown</button><span class="small" id="fcStat"></span></div>
+ <div class="fc" id="fc"><div class="fc-inner"><div class="fc-face fc-front"><span class="pill acc" id="fcNo"></span><div class="q" id="fcQ"></div><span class="small">Tap card or press Space to flip</span></div><div class="fc-face fc-back"><span class="pill acc">Answer</span><div id="fcA" style="font-size:1.05rem"></div></div></div></div>
+ <div class="row" style="margin-top:14px"><button class="btn" id="fcPrev" type="button">Previous</button><button class="btn pri" id="fcKnow" type="button">Got it</button><button class="btn" id="fcMiss" type="button">Review again</button><button class="btn" id="fcNext" type="button">Next</button></div>`;
+R.cards.after=()=>{
+ let order=CARDS.map((_,i)=>i),pos=0,onlyUnk=false;
+ const pool=()=>onlyUnk?order.filter(i=>!S.known[i]):order;
+ const draw=()=>{
+  const p=pool();$('#fc').classList.remove('flip');
+  const k=Object.values(S.known).filter(Boolean).length;
+  $('#fcStat').textContent=k+' of '+CARDS.length+' known';
+  if(!p.length){$('#fcQ').textContent='Every card is marked known. Turn off Only unknown to keep reviewing.';$('#fcA').textContent='';$('#fcNo').textContent='Done';return}
+  if(pos>=p.length)pos=0;if(pos<0)pos=p.length-1;
+  const i=p[pos];
+  $('#fcQ').textContent=CARDS[i][0];$('#fcA').textContent=CARDS[i][1];$('#fcNo').textContent='Card '+(pos+1)+' of '+p.length+(S.known[i]?' · known':'');
+ };
+ const cur=()=>pool()[pos];
+ $('#fc').addEventListener('click',()=>$('#fc').classList.toggle('flip'));
+ $('#fcNext').addEventListener('click',()=>{pos++;draw()});$('#fcPrev').addEventListener('click',()=>{pos--;draw()});
+ $('#fcKnow').addEventListener('click',()=>{const i=cur();if(i===undefined)return;S.known[i]=true;save();progress();if(onlyUnk){draw()}else{pos++;draw()}});
+ $('#fcMiss').addEventListener('click',()=>{const i=cur();if(i===undefined)return;S.known[i]=false;save();progress();pos++;draw()});
+ $('#fcShuffle').addEventListener('click',()=>{for(let i=order.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[order[i],order[j]]=[order[j],order[i]]}pos=0;draw();toast('Shuffled')});
+ $('#fcUnknown').addEventListener('click',e=>{onlyUnk=!onlyUnk;e.currentTarget.setAttribute('aria-pressed',onlyUnk);pos=0;draw()});
+ draw();
+};
+
+R.quiz=()=>`
+ <div class="sec-head"><div class="kicker">Drill</div><h1>Quiz</h1><p>${QUIZ.length} multiple-choice questions. Answers explain themselves.</p></div>
+ <div id="qbox"></div>`;
+R.quiz.after=()=>{
+ let i=0,score=0,done=false;
+ const draw=()=>{
+  if(i>=QUIZ.length){
+   if(score>S.quiz.best){S.quiz.best=score;save()}
+   $('#qbox').innerHTML=`<div class="card"><h2>Score ${score} / ${QUIZ.length}</h2><p>${score>=QUIZ.length*.85?'Interview ready on the fundamentals.':score>=QUIZ.length*.6?'Solid base. Revisit the modules behind the ones you missed.':'Spend another pass on Foundations, SCDs and Fact table types.'}</p><p class="small">Best: ${S.quiz.best} / ${QUIZ.length}</p><button class="btn pri" id="qagain" type="button">Try again</button></div>`;
+   $('#qagain').addEventListener('click',()=>{i=0;score=0;draw()});return;
+  }
+  const q=QUIZ[i];done=false;
+  $('#qbox').innerHTML=`<div class="card"><div class="row" style="justify-content:space-between"><span class="pill acc">Question ${i+1} of ${QUIZ.length}</span><span class="small">Score ${score}</span></div><h3 style="margin:12px 0 4px;font-size:1.15rem">${esc(q.q)}</h3><div id="qopts">${q.o.map((o,j)=>`<button class="opt" data-j="${j}" type="button">${esc(o)}</button>`).join('')}</div><div id="qfb" style="margin-top:12px"></div></div>`;
+  $$('#qopts .opt').forEach(b=>b.addEventListener('click',()=>{
+   if(done)return;done=true;const j=+b.dataset.j;
+   $$('#qopts .opt').forEach((x,k)=>{x.disabled=true;if(k===q.a)x.classList.add('right')});
+   if(j===q.a){score++}else b.classList.add('wrong');
+   $('#qfb').innerHTML=`<div class="callout ${j===q.a?'':'warn'}"><b>${j===q.a?'Correct.':'Not quite.'}</b> ${esc(q.w)}</div><button class="btn pri" id="qnext" type="button">${i+1<QUIZ.length?'Next question':'See score'}</button>`;
+   $('#qnext').addEventListener('click',()=>{i++;draw()});
+  }));
+ };
+ draw();
+};
+
+R.qa=()=>`
+ <div class="sec-head"><div class="kicker">Drill</div><h1>Interview Q&amp;A</h1><p>Short model answers. Read the question, answer aloud, then open to compare.</p></div>
+ <div class="row" style="margin-bottom:10px"><input type="search" id="qasearch" placeholder="Search questions" aria-label="Search questions"><span class="small" id="qacount"></span></div>
+ <div class="tabs" id="qatags"></div>
+ <div id="qalist"></div>`;
+R.qa.after=()=>{
+ const tags=['All',...new Set(QA.map(x=>x[0]))];let tag='All';
+ const draw=()=>{
+  const q=$('#qasearch').value.trim().toLowerCase();
+  $('#qatags').innerHTML=tags.map(t=>`<button class="btn sm" data-t="${t}" aria-pressed="${t===tag}">${t}</button>`).join('');
+  $$('#qatags .btn').forEach(b=>b.addEventListener('click',()=>{tag=b.dataset.t;draw()}));
+  const f=QA.map((x,i)=>({x,i})).filter(o=>(tag==='All'||o.x[0]===tag)&&(!q||(o.x[1]+o.x[2]).toLowerCase().includes(q)));
+  $('#qacount').textContent=f.length+' questions';
+  $('#qalist').innerHTML=f.map(({x,i})=>`<details data-i="${i}"${q?' open':''}><summary><span><span class="pill">${x[0]}</span> ${esc(x[1])}</span></summary><div class="body">${esc(x[2])}</div></details>`).join('')||'<div class="empty">No questions match.</div>';
+ };
+ $('#qasearch').addEventListener('input',draw);draw();
+};
+
+R.practice=()=>`
+ <div class="sec-head"><div class="kicker">Practice</div><h1>Exercises and study plan</h1><p>For each exercise, state process, grain, dimensions, facts, then SCD choices, degenerate dimensions, additivity traps and two sample queries.</p></div>
+ <h2 style="margin-bottom:12px">Design exercises</h2>
+ <div style="margin-bottom:26px">${EXER.map((e,i)=>`<details${i===0?' open':''}><summary>${e.t}</summary><div class="body"><ul>${e.steps.map(s=>`<li>${esc(s)}</li>`).join('')}</ul></div></details>`).join('')}</div>
+ <div class="callout" style="margin-bottom:26px"><b>How to practice.</b> Set a 10-minute timer. Do the four steps on paper. Add SCD decisions and hierarchies. Write two queries and one limitation. Then compare with the sketch above and explain it aloud, once to a business VP and once to an engineer.</div>
+ <h2 style="margin-bottom:12px">7-day plan</h2>
+ <div id="plan" class="stack"></div>`;
+R.practice.after=()=>{
+ const draw=()=>{
+  $('#plan').innerHTML=PLAN.map((p,i)=>`<label class="card" style="display:flex;gap:12px;align-items:flex-start;cursor:pointer"><input type="checkbox" id="plan${i}" data-i="${i}" ${S.plan[i]?'checked':''} style="margin-top:4px;width:18px;height:18px"><span><b>${p[0]}</b><br><span style="color:var(--muted)">${p[1]}</span></span></label>`).join('');
+  $$('#plan input').forEach(c=>c.addEventListener('change',()=>{S.plan[c.dataset.i]=c.checked;save();progress()}));
+ };
+ draw();
+};
+
+/* ---------- router ---------- */
+function buildNav(cur){
+ $('#nav').innerHTML=MODULES.map(([g,items])=>`<div class="grp">${g}</div>`+items.map(([id,label,no])=>`<a href="#${id}" ${id===cur?'aria-current="page"':''}><i>${no}</i>${label}</a>`).join('')).join('');
+}
+function route(){
+ let id=(location.hash||'').replace('#','');
+ if(!R[id])id='home';
+ buildNav(id);
+ V.innerHTML=R[id]();
+ if(R[id].after)R[id].after();
+ progress();
+ window.scrollTo(0,0);
+ const a=$('#nav a[aria-current="page"]');if(a&&a.scrollIntoView)try{a.scrollIntoView({block:'nearest',inline:'center'})}catch(e){}
+}
+window.addEventListener('hashchange',route);
+$('#themeBtn').addEventListener('click',()=>{
+ const root=document.documentElement;
+ const dark=root.dataset.theme?root.dataset.theme==='dark':matchMedia('(prefers-color-scheme: dark)').matches;
+ root.dataset.theme=dark?'light':'dark';
+});
+let resetArmed=false;
+$('#resetBtn').addEventListener('click',e=>{
+ if(!resetArmed){resetArmed=true;e.currentTarget.textContent='Click again to confirm';setTimeout(()=>{resetArmed=false;$('#resetBtn').textContent='Reset progress'},2500);return}
+ S={chap:{},known:{},quiz:{best:0},plan:{},qaSeen:{}};save();resetArmed=false;$('#resetBtn').textContent='Reset progress';route();toast('Progress reset');
+});
+route();
+</script>
