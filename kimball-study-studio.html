@@ -96,8 +96,8 @@ svg text{font-family:var(--f-body)}
 .node{cursor:pointer}
 .node rect{fill:var(--dim-bg);stroke:var(--dim);stroke-width:1.5}
 .node.fact rect{fill:var(--fact-bg);stroke:var(--fact)}
-.node text{fill:var(--fg);font-size:12.5px;font-weight:600;pointer-events:none}
-.node .sub{font-size:10px;font-weight:400;fill:var(--muted)}
+.node text{fill:var(--fg);font-size:14px;font-weight:600;pointer-events:none}
+.node .sub{font-size:11.5px;font-weight:400;fill:var(--muted)}
 .node:hover rect,.node.sel rect{stroke-width:3}
 .link{stroke:var(--line);stroke-width:2}
 .link.sel{stroke:var(--accent);stroke-width:3}
@@ -147,17 +147,44 @@ svg text{font-family:var(--f-body)}
 .list{margin:.4em 0;padding-left:1.1em}.list li{margin-bottom:4px}
 .empty{color:var(--muted);padding:18px;text-align:center}
 .toast{position:fixed;left:50%;bottom:max(20px,env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--fg);color:var(--bg);padding:8px 14px;border-radius:8px;font-size:.85rem;z-index:30}
+.menubtn{display:none}
 @media(max-width:900px){
   .app{grid-template-columns:1fr}
-  .rail{position:sticky;top:env(safe-area-inset-top,0px);height:auto;z-index:20;flex-direction:row;align-items:center;padding:8px max(16px,env(safe-area-inset-left,0px));border-right:0;border-bottom:1px solid var(--line);gap:10px}
-  .brand small,.railfoot,.nav .grp{display:none}
-  .brand b{font-size:.95rem}
-  .nav{flex-direction:row;overflow-x:auto;flex:1;gap:4px;scrollbar-width:none}
-  .nav a{white-space:nowrap;padding:7px 10px}
-  .nav i{display:none}
+  .rail{position:sticky;top:env(safe-area-inset-top,0px);height:auto;z-index:20;flex-direction:row;align-items:center;justify-content:space-between;padding:8px max(16px,env(safe-area-inset-left,0px)) 8px max(16px,env(safe-area-inset-right,0px));border-right:0;border-bottom:1px solid var(--line);gap:10px}
+  .brand{padding:0;min-width:0}
+  .brand small,.railfoot{display:none}
+  .brand b{font-size:.95rem;white-space:nowrap}
+  .brand .cur{display:none}
+  .menubtn{display:inline-flex;align-items:center;gap:8px;min-height:40px;max-width:55%}
+  .menubtn span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .nav{display:none;position:fixed;left:0;right:0;top:calc(57px + env(safe-area-inset-top,0px));bottom:0;background:var(--surface);overflow-y:auto;padding:12px max(16px,env(safe-area-inset-left,0px)) calc(24px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-right,0px));z-index:25;gap:4px}
+  body.menu-open .nav{display:flex}
+  body.menu-open{overflow:hidden}
+  .nav a{padding:13px 12px;font-size:1rem;border:1px solid var(--line);border-radius:10px}
+  .nav .grp{display:block;padding:12px 4px 2px}
+  .nav i{display:inline-block}
   main{padding:20px max(16px,env(safe-area-inset-left,0px)) 80px max(16px,env(safe-area-inset-right,0px))}
-  h1{font-size:1.6rem}
-  .chap{grid-template-columns:2rem minmax(0,1fr) auto}
+  h1{font-size:1.6rem} h2{font-size:1.25rem}
+  .chap{grid-template-columns:1.8rem minmax(0,1fr)}
+  .chap .pill{display:none}
+  .hero .row .btn{flex:1;text-align:center}
+  .statrow{grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:8px!important}
+  .statrow .stat{padding:12px}
+  .statrow .stat b{font-size:1.3rem}
+  .statrow .stat span{font-size:.7rem;line-height:1.25}
+  .btn{min-height:40px} .btn.sm{min-height:36px}
+  input[type=search],input[type=text]{font-size:16px;max-width:none}
+  summary{padding:13px 12px}
+  details .body{padding:2px 12px 14px 12px}
+  .card{padding:14px}
+  .fc-inner{min-height:260px} .fc-face{padding:20px} .fc-face .q{font-size:1.1rem}
+  .tabs .btn{flex:1 1 auto}
+  .bus td:first-child,.bus th:first-child{position:sticky;left:0;background:var(--surface);z-index:1;box-shadow:1px 0 0 var(--line)}
+  .bus th:first-child{background:var(--surface2)}
+  .bus tr.sel td:first-child{background:var(--accent-bg)}
+  .opt{padding:13px 14px}
+  pre.code{font-size:.74rem}
+  #plan label{padding:12px}
 }
 body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:40;background:var(--surface)}
 </style>
@@ -168,6 +195,7 @@ body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset
       <svg width="30" height="30" viewBox="0 0 30 30" aria-hidden="true"><rect x="10" y="10" width="10" height="10" rx="2" fill="var(--fact-bg)" stroke="var(--fact)" stroke-width="1.6"/><rect x="1.5" y="1.5" width="7" height="7" rx="1.5" fill="var(--dim-bg)" stroke="var(--dim)" stroke-width="1.4"/><rect x="21.5" y="1.5" width="7" height="7" rx="1.5" fill="var(--dim-bg)" stroke="var(--dim)" stroke-width="1.4"/><rect x="1.5" y="21.5" width="7" height="7" rx="1.5" fill="var(--dim-bg)" stroke="var(--dim)" stroke-width="1.4"/><rect x="21.5" y="21.5" width="7" height="7" rx="1.5" fill="var(--dim-bg)" stroke="var(--dim)" stroke-width="1.4"/></svg>
       <div><b>Kimball Study Studio</b><small>Data Warehouse Toolkit, 3rd ed.</small></div>
     </div>
+    <button class="btn menubtn" id="menuBtn" type="button" aria-expanded="false" aria-controls="nav"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 4h12M2 8h12M2 12h12" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg><span id="menuLabel">Menu</span></button>
     <nav class="nav" id="nav" aria-label="Study modules"></nav>
     <div class="railfoot">
       <div class="small" id="progLabel">Progress</div>
@@ -546,7 +574,7 @@ R.home=()=>{
    <p class="lead">A working study space for data warehouse interviews. Every module ends in something you can practice: a diagram to click, a simulator to run, cards to flip, questions to answer.</p>
    <div class="row"><a class="btn pri" href="#foundations" style="text-decoration:none">Start with foundations</a><a class="btn" href="#cards" style="text-decoration:none">Jump to flashcards</a></div>
   </div>
-  <div class="grid g3" style="margin-bottom:22px">
+  <div class="grid g3 statrow" style="margin-bottom:22px">
    <div class="card stat"><b>${pr.c}/21</b><span>chapters marked studied</span></div>
    <div class="card stat"><b>${pr.k}/${CARDS.length}</b><span>flashcards known</span></div>
    <div class="card stat"><b>${S.quiz.best}/${QUIZ.length}</b><span>best quiz score</span></div>
@@ -630,16 +658,16 @@ R.star=()=>`
  <div class="sec-head"><div class="kicker">Chapter 3</div><h1>Star schema lab: retail sales</h1><p>Click any table. This is the reference design to be able to draw and narrate from memory.</p></div>
  <div class="callout"><b>Four steps, applied.</b> Process: retail POS sales. Grain: one row per scanned product on a receipt. Dimensions: date, product, store, promotion, cashier, payment. Facts: quantity and extended amounts.</div>
  <div class="starwrap" style="margin-top:14px">
-  <div class="card" style="padding:8px"><svg id="starsvg" viewBox="0 0 520 440" width="100%" role="img" aria-label="Retail star schema diagram"></svg></div>
+  <div class="card" style="padding:8px"><svg id="starsvg" viewBox="0 0 500 420" width="100%" role="img" aria-label="Retail star schema diagram"></svg></div>
   <div class="card" id="stardetail"></div>
  </div>`;
 R.star.after=()=>{
- const cx=260,cy=220,r=160,svg=$('#starsvg');
+ const cx=250,cy=210,r=150,svg=$('#starsvg');
  const n=STAR.dims.length;
  let h='';
- STAR.dims.forEach((d,i)=>{const a=-Math.PI/2+i*2*Math.PI/n;d.x=cx+r*Math.cos(a)*1.25;d.y=cy+r*Math.sin(a)*1.1;h+=`<line class="link" data-i="${i}" x1="${cx}" y1="${cy}" x2="${d.x}" y2="${d.y}"/>`});
- STAR.dims.forEach((d,i)=>{h+=`<g class="node" tabindex="0" role="button" data-i="${i}" aria-label="${d.name}"><rect x="${d.x-52}" y="${d.y-22}" width="104" height="44" rx="8"/><text x="${d.x}" y="${d.y-3}" text-anchor="middle">${d.name}</text><text class="sub" x="${d.x}" y="${d.y+12}" text-anchor="middle">${d.sub}</text></g>`});
- h+=`<g class="node fact sel" tabindex="0" role="button" data-i="c" aria-label="fact_sales"><rect x="${cx-62}" y="${cy-30}" width="124" height="60" rx="10"/><text x="${cx}" y="${cy-4}" text-anchor="middle">fact_sales</text><text class="sub" x="${cx}" y="${cy+12}" text-anchor="middle">one POS line item</text></g>`;
+ STAR.dims.forEach((d,i)=>{const a=-Math.PI/2+i*2*Math.PI/n;d.x=cx+r*Math.cos(a)*1.22;d.y=cy+r*Math.sin(a)*1.1;h+=`<line class="link" data-i="${i}" x1="${cx}" y1="${cy}" x2="${d.x}" y2="${d.y}"/>`});
+ STAR.dims.forEach((d,i)=>{h+=`<g class="node" tabindex="0" role="button" data-i="${i}" aria-label="${d.name}"><rect x="${d.x-60}" y="${d.y-26}" width="120" height="52" rx="8"/><text x="${d.x}" y="${d.y-4}" text-anchor="middle">${d.name}</text><text class="sub" x="${d.x}" y="${d.y+14}" text-anchor="middle">${d.sub}</text></g>`});
+ h+=`<g class="node fact sel" tabindex="0" role="button" data-i="c" aria-label="fact_sales"><rect x="${cx-66}" y="${cy-34}" width="132" height="68" rx="10"/><text x="${cx}" y="${cy-4}" text-anchor="middle">fact_sales</text><text class="sub" x="${cx}" y="${cy+14}" text-anchor="middle">one POS line item</text></g>`;
  svg.innerHTML=h;
  const show=(i)=>{
   const d=i==='c'?STAR.center:STAR.dims[i];
@@ -872,15 +900,19 @@ R.practice.after=()=>{
 function buildNav(cur){
  $('#nav').innerHTML=MODULES.map(([g,items])=>`<div class="grp">${g}</div>`+items.map(([id,label,no])=>`<a href="#${id}" ${id===cur?'aria-current="page"':''}><i>${no}</i>${label}</a>`).join('')).join('');
 }
+function setMenu(o){document.body.classList.toggle('menu-open',o);$('#menuBtn').setAttribute('aria-expanded',o)}
+$('#menuBtn').addEventListener('click',()=>setMenu(!document.body.classList.contains('menu-open')));
+document.addEventListener('keydown',e=>{if(e.key==='Escape')setMenu(false)});
 function route(){
+ setMenu(false);
  let id=(location.hash||'').replace('#','');
  if(!R[id])id='home';
  buildNav(id);
+ { const m=MODULES.flatMap(g=>g[1]).find(x=>x[0]===id); $('#menuLabel').textContent=m?m[1]:'Menu'; }
  V.innerHTML=R[id]();
  if(R[id].after)R[id].after();
  progress();
  window.scrollTo(0,0);
- const a=$('#nav a[aria-current="page"]');if(a&&a.scrollIntoView)try{a.scrollIntoView({block:'nearest',inline:'center'})}catch(e){}
 }
 window.addEventListener('hashchange',route);
 $('#themeBtn').addEventListener('click',()=>{
