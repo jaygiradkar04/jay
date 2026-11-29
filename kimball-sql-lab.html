@@ -1,0 +1,647 @@
+<title>Kimball SQL Lab</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Space+Grotesk:wght@500;600;700&display=swap">
+<style>
+/* Layout: one working column (exercise, editor, results) with a side column for schema and progress; stacks on phones.
+   Colors follow the star-schema convention: amber = fact, teal = dimension, blue = interface. */
+:root{
+  --bg:#f4f6fa; --surface:#ffffff; --surface2:#eceff5; --fg:#121826; --muted:#586278; --line:#dbe1ea;
+  --accent:#2a4fd6; --accent-bg:#e6ebfc; --fact:#b36a00; --fact-bg:#fff1d6; --dim:#0e7468; --dim-bg:#dff3f0;
+  --good:#15803d; --good-bg:#e0f5e7; --bad:#b42323; --bad-bg:#fde8e8; --code-bg:#0f1624; --code-fg:#e3eaf8;
+  --f-head:'Space Grotesk',system-ui,sans-serif; --f-body:'Inter',system-ui,sans-serif; --f-mono:'JetBrains Mono',ui-monospace,monospace;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#0b101a; --surface:#141b29; --surface2:#1b2434; --fg:#e8edf6; --muted:#95a1b8; --line:#283246;
+  --accent:#86a2ff; --accent-bg:#1b2750; --fact:#f2b04a; --fact-bg:#2d2310; --dim:#4fd1c1; --dim-bg:#0f2f2c;
+  --good:#4ade80; --good-bg:#10301c; --bad:#f87171; --bad-bg:#3a1717; --code-bg:#080c14; --code-fg:#e3eaf8; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#0b101a; --surface:#141b29; --surface2:#1b2434; --fg:#e8edf6; --muted:#95a1b8; --line:#283246;
+  --accent:#86a2ff; --accent-bg:#1b2750; --fact:#f2b04a; --fact-bg:#2d2310; --dim:#4fd1c1; --dim-bg:#0f2f2c;
+  --good:#4ade80; --good-bg:#10301c; --bad:#f87171; --bad-bg:#3a1717; --code-bg:#080c14; --code-fg:#e3eaf8; color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--fg);font-family:var(--f-body);font-size:15px;line-height:1.55;margin:0;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:40;background:var(--surface)}
+h1,h2,h3{font-family:var(--f-head);text-wrap:balance;margin:0;line-height:1.2}
+h1{font-size:1.7rem;letter-spacing:-.02em} h2{font-size:1.2rem} h3{font-size:1rem}
+p{margin:0 0 .7em}
+code,.mono{font-family:var(--f-mono);font-size:.85em}
+button{font:inherit;color:inherit;cursor:pointer}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.wrap{max-width:1180px;margin:0 auto;padding-block:22px 80px}
+header.top{display:flex;justify-content:space-between;align-items:flex-end;gap:14px;flex-wrap:wrap;margin-bottom:18px}
+header.top p{color:var(--muted);margin:4px 0 0;max-width:60ch}
+.kicker{font-family:var(--f-mono);font-size:.72rem;letter-spacing:.06em;text-transform:uppercase;color:var(--accent)}
+.layout{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:18px;align-items:start}
+@media(max-width:940px){.layout{grid-template-columns:1fr}}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:16px}
+.stack{display:flex;flex-direction:column;gap:14px;min-width:0}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.btn{border:1px solid var(--line);background:var(--surface);padding:7px 13px;border-radius:8px;font-weight:500;font-size:.88rem;min-height:38px}
+.btn:hover:not([disabled]){border-color:var(--accent)}
+.btn[disabled]{opacity:.5;cursor:not-allowed}
+.btn.pri{background:var(--accent);border-color:var(--accent);color:#fff}
+:root[data-theme="dark"] .btn.pri{color:#0b101a}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .btn.pri{color:#0b101a}}
+.btn.sm{padding:4px 10px;min-height:32px;font-size:.8rem}
+.pill{display:inline-block;font-size:.7rem;font-weight:600;padding:2px 8px;border-radius:99px;background:var(--surface2);color:var(--muted)}
+.pill.easy{background:var(--good-bg);color:var(--good)} .pill.med{background:var(--fact-bg);color:var(--fact)} .pill.hard{background:var(--bad-bg);color:var(--bad)}
+.pill.fact{background:var(--fact-bg);color:var(--fact)} .pill.dim{background:var(--dim-bg);color:var(--dim)}
+.small{font-size:.8rem;color:var(--muted)}
+/* picker */
+.picker{display:grid;grid-template-columns:repeat(auto-fill,minmax(44px,1fr));gap:6px}
+.chip{position:relative;border:1px solid var(--line);background:var(--surface);border-radius:8px;min-height:40px;font-family:var(--f-mono);font-size:.82rem;font-weight:500}
+.chip[aria-current="true"]{background:var(--accent-bg);border-color:var(--accent);color:var(--accent)}
+.chip.done{border-color:var(--good)}
+.chip.done::after{content:"";position:absolute;top:4px;right:4px;width:6px;height:6px;border-radius:50%;background:var(--good)}
+.chip.easy:not([aria-current]){border-bottom:3px solid var(--good)} .chip.med:not([aria-current]){border-bottom:3px solid var(--fact)} .chip.hard:not([aria-current]){border-bottom:3px solid var(--bad)}
+.legend{display:flex;gap:12px;flex-wrap:wrap;margin-top:8px}
+/* exercise */
+.task h2{margin:8px 0 6px}
+.task .why{border-left:3px solid var(--accent);background:var(--accent-bg);padding:8px 12px;border-radius:0 8px 8px 0;margin-top:10px;font-size:.88rem}
+.expect{margin-top:10px;font-size:.84rem;color:var(--muted)}
+.expect code{background:var(--surface2);padding:1px 6px;border-radius:5px;color:var(--fg)}
+/* editor */
+textarea#sql{width:100%;min-height:210px;resize:vertical;background:var(--code-bg);color:var(--code-fg);border:1px solid var(--line);border-radius:10px;padding:14px;font-family:var(--f-mono);font-size:.84rem;line-height:1.6;tab-size:2;white-space:pre;overflow:auto}
+.status{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:10px}
+.verdict{border-radius:10px;padding:10px 14px;font-size:.9rem;margin-top:12px}
+.verdict.ok{background:var(--good-bg);color:var(--good);border:1px solid var(--good)}
+.verdict.no{background:var(--bad-bg);color:var(--bad);border:1px solid var(--bad)}
+.verdict.info{background:var(--surface2);color:var(--fg);border:1px solid var(--line)}
+.tablewrap{overflow:auto;max-height:420px;border:1px solid var(--line);border-radius:10px;background:var(--surface)}
+table{border-collapse:collapse;width:100%;font-size:.82rem;font-variant-numeric:tabular-nums}
+th,td{padding:7px 11px;text-align:left;border-bottom:1px solid var(--line);white-space:nowrap}
+th{background:var(--surface2);position:sticky;top:0;font-weight:600;font-size:.76rem}
+td.n{text-align:right} td.null{color:var(--muted);font-style:italic}
+tr:last-child td{border-bottom:0}
+pre.sol{background:var(--code-bg);color:var(--code-fg);border-radius:10px;padding:14px;overflow-x:auto;font-family:var(--f-mono);font-size:.78rem;line-height:1.6;margin:10px 0 0}
+/* schema */
+details{border:1px solid var(--line);border-radius:10px;background:var(--surface)}
+details+details{margin-top:6px}
+summary{padding:9px 12px;cursor:pointer;display:flex;gap:8px;align-items:center;list-style:none;font-weight:500;font-size:.88rem;min-height:40px}
+summary::-webkit-details-marker{display:none}
+summary::before{content:"+";font-family:var(--f-mono);color:var(--accent);width:1em}
+details[open]>summary::before{content:"\2212"}
+details .cols{padding:0 12px 10px;display:flex;flex-direction:column;gap:2px}
+.col{display:flex;justify-content:space-between;gap:8px;font-family:var(--f-mono);font-size:.74rem}
+.col span:last-child{color:var(--muted)}
+.meter{height:6px;border-radius:99px;background:var(--surface2);overflow:hidden;margin:6px 0}
+.meter span{display:block;height:100%;background:var(--good);width:0;transition:width .3s}
+.loading{padding:30px;text-align:center;color:var(--muted)}
+.note{font-size:.82rem;color:var(--muted)}
+@media(max-width:600px){
+  h1{font-size:1.45rem}
+  textarea#sql{min-height:190px;font-size:.8rem}
+  .row .btn{flex:1 1 auto}
+  .picker{grid-template-columns:repeat(5,minmax(0,1fr))}
+}
+@media(prefers-reduced-motion:reduce){.meter span{transition:none}}
+</style>
+
+<div class="wrap">
+  <header class="top">
+    <div>
+      <div class="kicker">Dimensional modeling in SQL</div>
+      <h1>Kimball SQL Lab</h1>
+      <p>Twenty exercises against a small retail, inventory, customer and order warehouse. Queries run in your browser on a SQLite database. Nothing is sent anywhere.</p>
+    </div>
+    <div class="row"><button class="btn" id="resetDb" type="button">Reset database</button><button class="btn" id="themeBtn" type="button">Toggle theme</button></div>
+  </header>
+
+  <div id="boot" class="card loading">Loading the SQL engine...</div>
+
+  <div class="layout" id="app" hidden>
+    <div class="stack">
+      <section class="card">
+        <div class="row" style="justify-content:space-between;margin-bottom:10px"><h3>Exercises</h3><span class="small" id="solvedLabel"></span></div>
+        <div class="picker" id="picker"></div>
+        <div class="legend small"><span><span class="pill easy">easy</span></span><span><span class="pill med">medium</span></span><span><span class="pill hard">hard</span></span><span>Chip 0 is a free sandbox.</span></div>
+      </section>
+
+      <section class="card task" id="task"></section>
+
+      <section class="card">
+        <label for="sql" class="small" style="display:block;margin-bottom:6px">Your SQL <span class="mono">(Ctrl or Cmd + Enter to run)</span></label>
+        <textarea id="sql" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off"></textarea>
+        <div class="row" style="margin-top:10px">
+          <button class="btn pri" id="run" type="button">Run query</button>
+          <button class="btn" id="check" type="button">Check answer</button>
+          <button class="btn" id="hint" type="button">Hint</button>
+          <button class="btn" id="solution" type="button">Show solution</button>
+        </div>
+        <div id="verdict" aria-live="polite"></div>
+        <div id="extra"></div>
+      </section>
+
+      <section class="card">
+        <div class="row" style="justify-content:space-between;margin-bottom:8px"><h3>Result</h3><span class="small" id="resMeta"></span></div>
+        <div id="result"><div class="small">Run a query to see rows here.</div></div>
+      </section>
+    </div>
+
+    <aside class="stack">
+      <section class="card">
+        <h3>Progress</h3>
+        <div class="meter" aria-hidden="true"><span id="bar"></span></div>
+        <div class="small" id="barLabel"></div>
+      </section>
+      <section class="card">
+        <h3 style="margin-bottom:8px">Schema</h3>
+        <p class="note">Tap a table name to see its columns. Use the preview button to load a quick SELECT into the editor.</p>
+        <div id="schema"></div>
+      </section>
+      <section class="card">
+        <h3 style="margin-bottom:6px">Dialect notes</h3>
+        <ul class="note" style="margin:0;padding-left:1.1em">
+          <li>SQLite syntax. Window functions and CTEs work.</li>
+          <li>Dates are ISO text (YYYY-MM-DD). Use <span class="mono">julianday()</span> for day differences.</li>
+          <li>Date keys are integers like 20240131.</li>
+          <li>Answers are checked by comparing values; row order, column names and rounding beyond two decimals are ignored.</li>
+          <li>Pending milestone dates in the order pipeline are NULL here. In a real warehouse you would point them at a "not yet happened" date row.</li>
+        </ul>
+      </section>
+    </aside>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/sql.js/1.8.0/sql-asm.js"></script>
+<script>
+const $=(s,r=document)=>r.querySelector(s), $$=(s,r=document)=>[...r.querySelectorAll(s)];
+const esc=s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+const store={get(k,d){try{const v=localStorage.getItem('sqllab:'+k);return v?JSON.parse(v):d}catch(e){return d}},set(k,v){try{localStorage.setItem('sqllab:'+k,JSON.stringify(v))}catch(e){}}};
+
+/* ---------------- exercises ---------------- */
+const EX=[
+{lv:'easy',t:'Sales and gross profit by category',
+ q:'Report sales and gross profit (extended sales minus extended cost) for each product category, largest sales first.',
+ cols:'category, sales, gross_profit',
+ hint:'Join fact_sales to dim_product on product_key, then GROUP BY category. Gross profit is SUM(sales - cost), both are additive.',
+ why:'Classic star query: filter and group on dimension attributes, sum additive facts. Extended amounts are stored so they can be summed safely.',
+ sql:`SELECT p.category,
+       ROUND(SUM(f.extended_sales_amount), 2) AS sales,
+       ROUND(SUM(f.extended_sales_amount - f.extended_cost), 2) AS gross_profit
+FROM fact_sales f
+JOIN dim_product p ON p.product_key = f.product_key
+GROUP BY p.category
+ORDER BY sales DESC;`},
+{lv:'easy',t:'Weekend sales by region',
+ q:'Total sales on weekend days only, by store region.',
+ cols:'region, weekend_sales',
+ hint:'dim_date has an is_weekend flag. Join the date and store dimensions, then filter.',
+ why:'Business-friendly dimension attributes (flags in the date dimension) turn calendar logic into a simple filter.',
+ sql:`SELECT s.region,
+       ROUND(SUM(f.extended_sales_amount), 2) AS weekend_sales
+FROM fact_sales f
+JOIN dim_date d  ON d.date_key  = f.date_key
+JOIN dim_store s ON s.store_key = f.store_key
+WHERE d.is_weekend = 1
+GROUP BY s.region;`},
+{lv:'easy',t:'Gross margin percent by store',
+ q:'For each store, show total sales and gross margin percent, rounded to one decimal place (100 * gross profit / sales).',
+ cols:'store_name, sales, gross_margin_pct',
+ hint:'Margin percent is non-additive. Sum the numerator and denominator first, then divide. Never average per-row percentages.',
+ why:'Non-additive facts are stored as additive components. The ratio is computed after aggregation.',
+ sql:`SELECT s.store_name,
+       ROUND(SUM(f.extended_sales_amount), 2) AS sales,
+       ROUND(100.0 * SUM(f.extended_sales_amount - f.extended_cost)
+             / SUM(f.extended_sales_amount), 1) AS gross_margin_pct
+FROM fact_sales f
+JOIN dim_store s ON s.store_key = f.store_key
+GROUP BY s.store_name;`},
+{lv:'easy',t:'Monthly sales by department',
+ q:'Monthly sales for each department, ordered by month then department. Show the month name.',
+ cols:'month_name, department, sales',
+ hint:'Group by month_key as well as month_name so months sort chronologically.',
+ why:'The date dimension supplies every calendar grouping. No date math in the query.',
+ sql:`SELECT d.month_name, p.department,
+       ROUND(SUM(f.extended_sales_amount), 2) AS sales
+FROM fact_sales f
+JOIN dim_date d    ON d.date_key    = f.date_key
+JOIN dim_product p ON p.product_key = f.product_key
+GROUP BY d.month_key, d.month_name, p.department
+ORDER BY d.month_key, p.department;`},
+{lv:'easy',t:'Average basket by store',
+ q:'For each store, count distinct POS transactions and compute the average basket (total sales divided by transaction count).',
+ cols:'store_name, transactions, avg_basket',
+ hint:'pos_txn_number is a degenerate dimension in the fact table. COUNT(DISTINCT ...) it.',
+ why:'Degenerate dimensions group line items into the original transaction without needing a dimension table.',
+ sql:`SELECT s.store_name,
+       COUNT(DISTINCT f.pos_txn_number) AS transactions,
+       ROUND(SUM(f.extended_sales_amount) * 1.0
+             / COUNT(DISTINCT f.pos_txn_number), 2) AS avg_basket
+FROM fact_sales f
+JOIN dim_store s ON s.store_key = f.store_key
+GROUP BY s.store_name;`},
+{lv:'med',t:'Top 2 products per category',
+ q:'Within each category, show the two products with the highest sales, with their rank.',
+ cols:'category, product_name, sales, rnk',
+ hint:'Aggregate to product level in a CTE, then RANK() OVER (PARTITION BY category ORDER BY sales DESC) and filter rnk <= 2.',
+ why:'Dimensional models pair well with window functions: the star gives clean grain, the window ranks within a dimension attribute.',
+ sql:`WITH t AS (
+  SELECT p.category, p.product_name,
+         SUM(f.extended_sales_amount) AS sales
+  FROM fact_sales f
+  JOIN dim_product p ON p.product_key = f.product_key
+  GROUP BY p.category, p.product_name
+), r AS (
+  SELECT *, RANK() OVER (PARTITION BY category ORDER BY sales DESC) AS rnk
+  FROM t
+)
+SELECT category, product_name, ROUND(sales, 2) AS sales, rnk
+FROM r
+WHERE rnk <= 2;`},
+{lv:'med',t:'Promotion effect on units per line',
+ q:'For each promotion (including No Promotion), show the number of sales lines and the average units per line.',
+ cols:'promo_name, lines, avg_qty_per_line',
+ hint:'Join dim_promotion. The No Promotion row (key 0) is a real dimension row, so an inner join keeps it.',
+ why:'The causal promotion dimension includes a No Promotion row instead of NULL keys, which makes lift analysis a plain GROUP BY.',
+ sql:`SELECT pr.promo_name,
+       COUNT(*) AS lines,
+       ROUND(AVG(f.quantity), 2) AS avg_qty_per_line
+FROM fact_sales f
+JOIN dim_promotion pr ON pr.promotion_key = f.promotion_key
+GROUP BY pr.promo_name;`},
+{lv:'med',t:'Promoted but did not sell',
+ q:'fact_promo_coverage lists every product-store-day that was on promotion. For each product, count the coverage rows with no matching sale (same date, product, store and promotion).',
+ cols:'product_name, unsold_store_days',
+ hint:'NOT EXISTS against fact_sales, correlated on all four keys. Then group by product.',
+ why:'Factless coverage tables record what could have happened. Comparing them with the activity fact answers "what did not happen".',
+ sql:`SELECT p.product_name, COUNT(*) AS unsold_store_days
+FROM fact_promo_coverage c
+JOIN dim_product p ON p.product_key = c.product_key
+WHERE NOT EXISTS (
+  SELECT 1 FROM fact_sales f
+  WHERE f.date_key      = c.date_key
+    AND f.product_key   = c.product_key
+    AND f.store_key     = c.store_key
+    AND f.promotion_key = c.promotion_key)
+GROUP BY p.product_name
+ORDER BY unsold_store_days DESC;`},
+{lv:'med',t:'Month-end inventory by category',
+ q:'Using the daily inventory snapshot, show total quantity on hand at the end of February 2024 for each category.',
+ cols:'category, month_end_on_hand',
+ hint:'Do not sum every day. Filter to the last day of the month using dim_date.last_day_of_month and month_key 202402.',
+ why:'Quantity on hand is semi-additive: sum across products and stores, never across time. Use period end or an average.',
+ sql:`SELECT p.category, SUM(i.qty_on_hand) AS month_end_on_hand
+FROM fact_inventory i
+JOIN dim_date d    ON d.date_key    = i.date_key
+JOIN dim_product p ON p.product_key = i.product_key
+WHERE d.month_key = 202402 AND d.last_day_of_month = 1
+GROUP BY p.category;`},
+{lv:'med',t:'Average daily on-hand by product',
+ q:'For March 2024, compute each product\'s average daily total on hand (sum across stores each day, then average across days).',
+ cols:'product_name, avg_daily_on_hand',
+ hint:'Two steps. First sum across stores per product and day in a CTE. Then AVG across the days, rounded to one decimal.',
+ why:'Averaging across time is the correct treatment for a semi-additive fact, but only after summing across the additive dimensions.',
+ sql:`WITH daily AS (
+  SELECT i.product_key, i.date_key, SUM(i.qty_on_hand) AS total
+  FROM fact_inventory i
+  JOIN dim_date d ON d.date_key = i.date_key
+  WHERE d.month_key = 202403
+  GROUP BY i.product_key, i.date_key
+)
+SELECT p.product_name, ROUND(AVG(daily.total), 1) AS avg_daily_on_hand
+FROM daily
+JOIN dim_product p ON p.product_key = daily.product_key
+GROUP BY p.product_name
+ORDER BY p.product_name;`},
+{lv:'hard',t:'Inventory turns (drill across)',
+ q:'For February 2024, by category: units sold, average daily on-hand units (sum across stores per day, then average), and turns = units sold / average on-hand, rounded to 3 decimals.',
+ cols:'category, units_sold, avg_on_hand, turns',
+ hint:'Build one CTE per fact table at the same grain (category), then join the two results on category. Do not join the facts to each other.',
+ why:'Drilling across: one query per fact table grouped on a conformed attribute (category), merged on the row headers. Joining facts directly would fan out and double count.',
+ sql:`WITH s AS (
+  SELECT p.category, SUM(f.quantity) AS units_sold
+  FROM fact_sales f
+  JOIN dim_date d    ON d.date_key    = f.date_key
+  JOIN dim_product p ON p.product_key = f.product_key
+  WHERE d.month_key = 202402
+  GROUP BY p.category
+), daily AS (
+  SELECT p.category, i.date_key, SUM(i.qty_on_hand) AS total
+  FROM fact_inventory i
+  JOIN dim_date d    ON d.date_key    = i.date_key
+  JOIN dim_product p ON p.product_key = i.product_key
+  WHERE d.month_key = 202402
+  GROUP BY p.category, i.date_key
+), a AS (
+  SELECT category, AVG(total) AS avg_on_hand FROM daily GROUP BY category
+)
+SELECT s.category, s.units_sold,
+       ROUND(a.avg_on_hand, 1) AS avg_on_hand,
+       ROUND(s.units_sold * 1.0 / a.avg_on_hand, 3) AS turns
+FROM s JOIN a ON a.category = s.category;`},
+{lv:'med',t:'Sales by city as it was (SCD Type 2)',
+ q:'Total sales by the customer\'s city as of each sale, ignoring the UNKNOWN customer row.',
+ cols:'city, sales',
+ hint:'The fact table stores the surrogate key of the customer version in effect at sale time. A plain join on customer_key is already "as-was".',
+ why:'Type 2 preserves history: facts keep the surrogate key of the version that existed when they happened.',
+ sql:`SELECT c.city, ROUND(SUM(f.extended_sales_amount), 2) AS sales
+FROM fact_sales f
+JOIN dim_customer c ON c.customer_key = f.customer_key
+WHERE c.customer_id <> 'UNKNOWN'
+GROUP BY c.city;`},
+{lv:'hard',t:'Sales by current city (as-is)',
+ q:'Re-state the same sales by the customer\'s CURRENT city (the row with current_flag = \'Y\'), ignoring UNKNOWN.',
+ cols:'city, sales',
+ hint:'Join the fact to its dimension version, then join dim_customer again on customer_id restricted to current_flag = \'Y\'.',
+ why:'This is the Type 7 idea: the durable key lets you view the same facts through the current-only dimension as well as the historical one.',
+ sql:`SELECT cur.city, ROUND(SUM(f.extended_sales_amount), 2) AS sales
+FROM fact_sales f
+JOIN dim_customer h   ON h.customer_key = f.customer_key
+JOIN dim_customer cur ON cur.customer_id = h.customer_id
+                     AND cur.current_flag = 'Y'
+WHERE h.customer_id <> 'UNKNOWN'
+GROUP BY cur.city;`},
+{lv:'easy',t:'Which customers have history?',
+ q:'List customers that have more than one version in dim_customer, with the version count and first effective date. Exclude UNKNOWN.',
+ cols:'customer_id, versions, first_effective',
+ hint:'GROUP BY customer_id with HAVING COUNT(*) > 1.',
+ why:'A durable natural key ties together the Type 2 versions of one entity. Counting versions is the first integrity check.',
+ sql:`SELECT customer_id, COUNT(*) AS versions,
+       MIN(effective_date) AS first_effective
+FROM dim_customer
+WHERE customer_id <> 'UNKNOWN'
+GROUP BY customer_id
+HAVING COUNT(*) > 1
+ORDER BY customer_id;`},
+{lv:'hard',t:'Detect SCD changes from staging',
+ q:'stg_customer is tonight\'s source feed. Return each customer_id that is either NEW (no current row) or CHANGED (city or segment differs from the current row), with the label.',
+ cols:'customer_id, change_type',
+ hint:'LEFT JOIN staging to the current dimension rows (current_flag = \'Y\'). Missing match means NEW; different city or segment means CHANGED.',
+ why:'Change detection is the first half of the SCD Type 2 load. The second half expires the old row and inserts a new version.',
+ sql:`SELECT s.customer_id,
+       CASE WHEN c.customer_id IS NULL THEN 'NEW' ELSE 'CHANGED' END AS change_type
+FROM stg_customer s
+LEFT JOIN dim_customer c
+  ON c.customer_id = s.customer_id AND c.current_flag = 'Y'
+WHERE c.customer_id IS NULL
+   OR c.city <> s.city
+   OR c.segment <> s.segment
+ORDER BY s.customer_id;`},
+{lv:'hard',t:'Surrogate key pipeline for late sales',
+ q:'stg_sales_late has sales arriving after the fact. For each row return sale_date, customer_id and the customer_key in effect on the sale date. If the customer is not found, use 0 (the Unknown member).',
+ cols:'sale_date, customer_id, customer_key',
+ hint:'LEFT JOIN dim_customer on customer_id AND sale_date BETWEEN effective_date AND expiration_date. Wrap the key in COALESCE(..., 0).',
+ why:'The surrogate key pipeline uses a date-effective lookup so late-arriving facts get the dimension version that was true at the time, and misses land on the Unknown row.',
+ sql:`SELECT s.sale_date, s.customer_id,
+       COALESCE(c.customer_key, 0) AS customer_key
+FROM stg_sales_late s
+LEFT JOIN dim_customer c
+  ON c.customer_id = s.customer_id
+ AND s.sale_date BETWEEN c.effective_date AND c.expiration_date;`},
+{lv:'med',t:'Weighted vs impact charges (bridge table)',
+ q:'Billing claims point to a diagnosis group. Using the bridge table, show for each diagnosis the weighted charges (charge x weighting_factor) and the impact charges (full charge of every claim touching it).',
+ cols:'diagnosis_name, weighted_charges, impact_charges',
+ hint:'fact_billing joins bridge_dx_group on dx_group_key, then dim_diagnosis on diagnosis_key. Summing weighted charges across all diagnoses equals total charges.',
+ why:'Weights that sum to 1.0 per group prevent double counting. The unweighted impact view is also valid but must never be added up across diagnoses.',
+ sql:`SELECT dx.diagnosis_name,
+       ROUND(SUM(f.charge_amount * b.weighting_factor), 2) AS weighted_charges,
+       ROUND(SUM(f.charge_amount), 2) AS impact_charges
+FROM fact_billing f
+JOIN bridge_dx_group b ON b.dx_group_key = f.dx_group_key
+JOIN dim_diagnosis dx  ON dx.diagnosis_key = b.diagnosis_key
+GROUP BY dx.diagnosis_name
+ORDER BY dx.diagnosis_name;`},
+{lv:'hard',t:'Order-to-ship lag (accumulating snapshot)',
+ q:'For orders that have shipped, by order month_key, show the number of shipped orders and the average days from order date to ship date, rounded to one decimal.',
+ cols:'order_month, shipped_orders, avg_order_to_ship_days',
+ hint:'Join dim_date twice (once for order_date_key, once for ship_date_key). Use julianday() on full_date. Inner joining the ship date drops unshipped orders.',
+ why:'Role-playing dimensions: one date dimension used as order date and ship date. Lag facts come from the milestone columns of an accumulating snapshot.',
+ sql:`SELECT od.month_key AS order_month,
+       COUNT(*) AS shipped_orders,
+       ROUND(AVG(julianday(sd.full_date) - julianday(od.full_date)), 1)
+         AS avg_order_to_ship_days
+FROM fact_order_pipeline o
+JOIN dim_date od ON od.date_key = o.order_date_key
+JOIN dim_date sd ON sd.date_key = o.ship_date_key
+GROUP BY od.month_key
+ORDER BY od.month_key;`},
+{lv:'hard',t:'Stuck orders',
+ q:'As of 2024-03-31, find approved orders that have not shipped and have been waiting more than 5 days since approval. Return order_number, approved_on and days_waiting (integer).',
+ cols:'order_number, approved_on, days_waiting',
+ hint:'ship_date_key IS NULL and approved_date_key IS NOT NULL. Days waiting = julianday(\'2024-03-31\') - julianday(approved date).',
+ why:'Accumulating snapshots answer "where is each item in the pipeline". NULL milestone keys (or a "not yet" date row) mark steps that have not happened.',
+ sql:`SELECT o.order_number, ad.full_date AS approved_on,
+       CAST(julianday('2024-03-31') - julianday(ad.full_date) AS INTEGER) AS days_waiting
+FROM fact_order_pipeline o
+JOIN dim_date ad ON ad.date_key = o.approved_date_key
+WHERE o.ship_date_key IS NULL
+  AND julianday('2024-03-31') - julianday(ad.full_date) > 5
+ORDER BY days_waiting DESC, o.order_number;`},
+{lv:'hard',t:'Running total within a month',
+ q:'For February 2024 show each day\'s total sales and the running total for the month.',
+ cols:'full_date, daily_sales, running_total',
+ hint:'Aggregate daily sales in a CTE, then SUM(daily_sales) OVER (ORDER BY full_date).',
+ why:'A date dimension plus window functions gives period-to-date measures at query time, so you do not store year-to-date facts.',
+ sql:`WITH daily AS (
+  SELECT d.full_date, SUM(f.extended_sales_amount) AS daily_sales
+  FROM fact_sales f
+  JOIN dim_date d ON d.date_key = f.date_key
+  WHERE d.month_key = 202402
+  GROUP BY d.full_date
+)
+SELECT full_date,
+       ROUND(daily_sales, 2) AS daily_sales,
+       ROUND(SUM(daily_sales) OVER (ORDER BY full_date), 2) AS running_total
+FROM daily
+ORDER BY full_date;`}
+];
+
+/* ---------------- data ---------------- */
+function rng(seed){return function(){seed|=0;seed=seed+0x6D2B79F5|0;let t=Math.imul(seed^seed>>>15,1|seed);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+const DDL=`
+CREATE TABLE dim_date(date_key INT PRIMARY KEY, full_date TEXT, year INT, quarter INT, month INT, month_name TEXT, month_key INT, day_of_week INT, day_name TEXT, is_weekend INT, is_holiday INT, last_day_of_month INT);
+CREATE TABLE dim_product(product_key INT PRIMARY KEY, sku TEXT, product_name TEXT, brand TEXT, category TEXT, department TEXT, unit_cost REAL, list_price REAL);
+CREATE TABLE dim_store(store_key INT PRIMARY KEY, store_name TEXT, city TEXT, region TEXT, square_feet INT);
+CREATE TABLE dim_promotion(promotion_key INT PRIMARY KEY, promo_name TEXT, promo_type TEXT);
+CREATE TABLE dim_customer(customer_key INT PRIMARY KEY, customer_id TEXT, name TEXT, city TEXT, segment TEXT, effective_date TEXT, expiration_date TEXT, current_flag TEXT);
+CREATE TABLE fact_sales(date_key INT, product_key INT, store_key INT, promotion_key INT, customer_key INT, pos_txn_number INT, quantity INT, extended_sales_amount REAL, extended_cost REAL);
+CREATE TABLE fact_inventory(date_key INT, product_key INT, store_key INT, qty_on_hand INT);
+CREATE TABLE fact_promo_coverage(date_key INT, product_key INT, store_key INT, promotion_key INT);
+CREATE TABLE fact_order_pipeline(order_number INT PRIMARY KEY, customer_key INT, order_date_key INT, approved_date_key INT, ship_date_key INT, delivered_date_key INT, order_amount REAL);
+CREATE TABLE dim_diagnosis(diagnosis_key INT PRIMARY KEY, diagnosis_name TEXT);
+CREATE TABLE bridge_dx_group(dx_group_key INT, diagnosis_key INT, weighting_factor REAL);
+CREATE TABLE fact_billing(claim_number INT PRIMARY KEY, dx_group_key INT, charge_amount REAL);
+CREATE TABLE stg_customer(customer_id TEXT, name TEXT, city TEXT, segment TEXT);
+CREATE TABLE stg_sales_late(sale_date TEXT, customer_id TEXT, sku TEXT, amount REAL);
+`;
+const PRODUCTS=[['MILK1','Whole Milk 1L','Farm Fresh','Dairy','Fresh',.90,1.50],['YOG1','Greek Yogurt','Farm Fresh','Dairy','Fresh',.70,1.30],['CHZ1','Cheddar Block','Dalton','Dairy','Fresh',2.20,3.60],['BRD1','Sourdough Loaf','Oakhearth','Bakery','Fresh',1.10,3.00],['BAG1','Bagels 6pk','Oakhearth','Bakery','Fresh',.90,2.50],['CKE1','Choc Cookies','Crunchy','Snacks','Grocery',.80,2.20],['CHP1','Potato Chips','Crunchy','Snacks','Grocery',.70,2.00],['NUT1','Mixed Nuts','Crunchy','Snacks','Grocery',2.10,4.50],['COL1','Cola 12pk','Fizzo','Beverages','Grocery',3.20,5.99],['JCE1','Orange Juice','Farm Fresh','Beverages','Grocery',1.60,3.40],['WTR1','Spring Water 24pk','Clearwell','Beverages','Grocery',2.40,4.80],['TEA1','Iced Tea','Fizzo','Beverages','Grocery',.90,1.90]];
+const STORES=[[1,'Downtown','Chicago','Midwest',18000],[2,'Lakeshore','Chicago','Midwest',22000],[3,'Harbor','Seattle','West',26000],[4,'Mile High','Denver','West',15000]];
+const PROMOS=[[0,'No Promotion','None'],[1,'Weekend Snack Special','Price reduction'],[2,'February Dairy Discount','Price reduction'],[3,'March Beverage Bundle','Bundle']];
+const CUST=[ /* customer_id, name, city, segment, effective, expiration, current */
+ ['C001','Asha Rao','Chicago','Silver','2023-01-01','9999-12-31','Y'],
+ ['C002','Ben Okafor','Denver','Gold','2023-01-01','2024-02-09','N'],['C002','Ben Okafor','Austin','Gold','2024-02-10','9999-12-31','Y'],
+ ['C003','Chloe Martin','Boston','Silver','2023-01-01','2024-01-19','N'],['C003','Chloe Martin','Seattle','Silver','2024-01-20','2024-03-04','N'],['C003','Chloe Martin','Portland','Silver','2024-03-05','9999-12-31','Y'],
+ ['C004','Dev Patel','Chicago','Silver','2023-01-01','9999-12-31','Y'],
+ ['C005','Elena Costa','Miami','Gold','2023-01-01','2024-02-29','N'],['C005','Elena Costa','Miami','Platinum','2024-03-01','9999-12-31','Y'],
+ ['C006','Farid Aziz','Seattle','Bronze','2023-01-01','9999-12-31','Y'],
+ ['C007','Gina Lopez','Denver','Gold','2023-01-01','2024-02-19','N'],['C007','Gina Lopez','Chicago','Gold','2024-02-20','9999-12-31','Y'],
+ ['C008','Hiro Tanaka','Austin','Silver','2023-01-01','9999-12-31','Y']
+];
+function iso(i){const d=new Date(Date.UTC(2024,0,1+i));return d.toISOString().slice(0,10)}
+function dkey(i){return +iso(i).replace(/-/g,'')}
+function buildDb(SQL){
+  const db=new SQL.Database();db.run(DDL);
+  const r=rng(42);
+  const ins=(t,rows)=>{if(!rows.length)return;const n=rows[0].length;const st=db.prepare('INSERT INTO '+t+' VALUES('+Array(n).fill('?').join(',')+')');rows.forEach(x=>st.run(x));st.free()};
+  const DAYS=91, names=['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'], mn=['January','February','March'];
+  const dates=[];
+  for(let i=0;i<DAYS;i++){const dt=new Date(Date.UTC(2024,0,1+i));const dow=(dt.getUTCDay()+6)%7+1;const m=dt.getUTCMonth();const nxt=new Date(Date.UTC(2024,0,2+i));
+    const f=iso(i);dates.push([dkey(i),f,2024,m+1<=3?1:2,m+1,mn[m],202400+m+1,dow,names[dow-1],dow>=6?1:0,['2024-01-01','2024-01-15','2024-02-19'].includes(f)?1:0,nxt.getUTCMonth()!==m?1:0])}
+  ins('dim_date',dates);
+  ins('dim_product',PRODUCTS.map((p,i)=>[i+1,...p]));
+  ins('dim_store',STORES);ins('dim_promotion',PROMOS);
+  const custRows=[[0,'UNKNOWN','Unknown','Unknown','Unknown','1900-01-01','9999-12-31','Y']];
+  CUST.forEach((c,i)=>custRows.push([i+1,...c]));
+  ins('dim_customer',custRows);
+  const ids=[...new Set(CUST.map(c=>c[0]))];
+  const keyAt=(id,f)=>{const row=custRows.find(c=>c[1]===id&&f>=c[5]&&f<=c[6]);return row?row[0]:0};
+  const sales=[],cov=[];let txn=1000;
+  const prodByCat=c=>PRODUCTS.map((p,i)=>({p,k:i+1})).filter(x=>x.p[3]===c);
+  for(let i=0;i<DAYS;i++){
+    const f=iso(i),dk=dkey(i),dow=dates[i][7],m=dates[i][4];
+    const promoFor=(k,store)=>{const cat=PRODUCTS[k-1][3];
+      if(cat==='Snacks'&&dow>=6)return 1;
+      if(cat==='Dairy'&&m===2&&(store===1||store===2))return 2;
+      if(cat==='Beverages'&&m===3&&store===3)return 3;return 0};
+    for(const st of STORES){const s=st[0];
+      for(let k=1;k<=12;k++){const pr=promoFor(k,s);if(pr)cov.push([dk,k,s,pr])}
+      const nt=3+Math.floor(r()*4);
+      for(let t=0;t<nt;t++){txn++;
+        const cid=r()<.78?ids[Math.floor(r()*ids.length)]:null;const ck=cid?keyAt(cid,f):0;
+        const nl=1+Math.floor(r()*3);
+        for(let l=0;l<nl;l++){const k=1+Math.floor(r()*12),p=PRODUCTS[k-1],pr=promoFor(k,s);
+          let q=1+Math.floor(r()*3);if(pr)q+=Math.floor(r()*3);
+          const price=p[6]*(pr?.85:1);
+          sales.push([dk,k,s,pr,ck,txn,q,Math.round(q*price*100)/100,Math.round(q*p[5]*100)/100])}}}}
+  ins('fact_sales',sales);ins('fact_promo_coverage',cov);
+  db.run('CREATE INDEX ix_fs ON fact_sales(date_key,store_key,product_key)');
+  const inv=[];
+  for(const st of STORES)for(let k=1;k<=12;k++){let q=40+Math.floor(r()*60);
+    for(let i=0;i<DAYS;i++){q+=Math.floor(r()*21)-10;if(q<8)q=60;if(q>140)q=90;inv.push([dkey(i),k,st[0],q])}}
+  ins('fact_inventory',inv);
+  const ord=[];
+  for(let o=1;o<=40;o++){const od=Math.floor(r()*80);const cid=ids[Math.floor(r()*ids.length)];
+    const ap=r()<.95?od+Math.floor(r()*3):null;
+    const sh=ap!==null&&r()<.78?ap+1+Math.floor(r()*5):null;
+    const dl=sh!==null&&r()<.85?sh+1+Math.floor(r()*4):null;
+    const kf=i=>(i===null||i>90)?null:dkey(i);
+    ord.push([5000+o,keyAt(cid,iso(od)),dkey(od),kf(ap),kf(sh),kf(dl),Math.round((20+r()*480)*100)/100])}
+  ins('fact_order_pipeline',ord);
+  ins('dim_diagnosis',[[1,'Diabetes'],[2,'Hypertension'],[3,'Asthma'],[4,'Obesity']]);
+  ins('bridge_dx_group',[[1,1,.5],[1,2,.5],[2,3,1],[3,2,.4],[3,1,.3],[3,4,.3]]);
+  ins('fact_billing',[[9001,1,420],[9002,1,180.5],[9003,2,95],[9004,3,610],[9005,2,140.25],[9006,3,320],[9007,1,75],[9008,2,210]]);
+  ins('stg_customer',[['C001','Asha Rao','Chicago','Silver'],['C002','Ben Okafor','Austin','Gold'],['C003','Chloe Martin','Portland','Silver'],['C004','Dev Patel','Chicago','Gold'],['C005','Elena Costa','Miami','Platinum'],['C006','Farid Aziz','Bellevue','Bronze'],['C007','Gina Lopez','Chicago','Gold'],['C008','Hiro Tanaka','Austin','Silver'],['C009','Ines Duarte','Boston','Silver']]);
+  ins('stg_sales_late',[['2024-01-10','C002','MILK1',12.5],['2024-02-15','C002','COL1',22.0],['2024-01-25','C003','CHZ1',9.9],['2024-03-10','C003','TEA1',7.7],['2024-02-25','C007','BAG1',15.0],['2024-01-05','C007','NUT1',18.2],['2024-03-20','C005','JCE1',6.4],['2024-03-15','C099','WTR1',11.0]]);
+  return db;
+}
+
+/* ---------------- app ---------------- */
+let SQLm=null, db=null;
+let cur=store.get('cur',1); if(cur<0||cur>EX.length) cur=1;
+let solved=store.get('solved',{});
+let drafts=store.get('drafts',{});
+const rowsOf=res=>res&&res.length?res[res.length-1]:null;
+const norm=v=>v===null?'NULL':typeof v==='number'?(Math.round(v*100)/100).toFixed(2):String(v);
+function runSql(sql){
+  const t0=performance.now();
+  const res=db.exec(sql);
+  return {res:rowsOf(res),ms:performance.now()-t0,changed:db.getRowsModified()};
+}
+function renderResult(r){
+  if(!r.res){$('#result').innerHTML='<div class="small">Statement ran. Rows changed: '+r.changed+'. Reset the database to restore the original data.</div>';$('#resMeta').textContent='';return}
+  const {columns,values}=r.res;const shown=values.slice(0,200);
+  $('#resMeta').textContent=values.length+' row'+(values.length===1?'':'s')+(values.length>200?' (showing 200)':'')+' · '+r.ms.toFixed(0)+' ms';
+  if(!values.length){$('#result').innerHTML='<div class="small">Query returned no rows.</div>';return}
+  $('#result').innerHTML='<div class="tablewrap"><table><thead><tr>'+columns.map(c=>'<th>'+esc(c)+'</th>').join('')+'</tr></thead><tbody>'+shown.map(row=>'<tr>'+row.map(v=>v===null?'<td class="null">NULL</td>':typeof v==='number'?'<td class="n">'+esc(Number.isInteger(v)?v:+v.toFixed(4))+'</td>':'<td>'+esc(v)+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>';
+}
+function verdict(kind,html){$('#verdict').innerHTML=html?'<div class="verdict '+kind+'">'+html+'</div>':''}
+function selectEx(i){
+  cur=i;store.set('cur',i);
+  $$('#picker .chip').forEach(c=>c.setAttribute('aria-current',String(+c.dataset.i===i)));
+  const t=$('#task');
+  if(i===0){
+    t.innerHTML='<span class="pill">SANDBOX</span><h2>Free play</h2><p class="small" style="margin:0">Write any query against the schema. Everything runs locally. Reset the database if you change data.</p>';
+    $('#check').disabled=true;$('#hint').disabled=true;$('#solution').disabled=true;
+  } else {
+    const e=EX[i-1];
+    t.innerHTML='<span class="pill '+e.lv+'">'+e.lv+'</span> <span class="small">Exercise '+i+' of '+EX.length+'</span><h2>'+esc(e.t)+'</h2><p style="margin:0">'+esc(e.q)+'</p><div class="expect">Expected columns: <code>'+esc(e.cols)+'</code></div>';
+    $('#check').disabled=false;$('#hint').disabled=false;$('#solution').disabled=false;
+  }
+  $('#sql').value=drafts[i]!==undefined?drafts[i]:(i===0?'SELECT * FROM dim_product;':'');
+  verdict('',''); $('#extra').innerHTML='';
+  $('#result').innerHTML='<div class="small">Run a query to see rows here.</div>';$('#resMeta').textContent='';
+}
+function drawPicker(){
+  let h='<button class="chip" data-i="0" type="button" aria-current="'+(cur===0)+'" title="Sandbox">0</button>';
+  EX.forEach((e,k)=>{const i=k+1;h+='<button class="chip '+e.lv+(solved[i]?' done':'')+'" data-i="'+i+'" type="button" aria-current="'+(cur===i)+'" title="'+esc(e.t)+'">'+i+'</button>'});
+  $('#picker').innerHTML=h;
+  $$('#picker .chip').forEach(c=>c.addEventListener('click',()=>selectEx(+c.dataset.i)));
+  const n=Object.values(solved).filter(Boolean).length;
+  $('#solvedLabel').textContent=n+' of '+EX.length+' solved';
+  $('#bar').style.width=(n/EX.length*100)+'%';$('#barLabel').textContent=n+' of '+EX.length+' exercises solved';
+}
+function drawSchema(){
+  const tabs=db.exec("SELECT name FROM sqlite_master WHERE type='table' ORDER BY name")[0].values.map(v=>v[0]);
+  const kind=n=>n.startsWith('dim_')?'dim':n.startsWith('fact_')?'fact':n.startsWith('bridge_')?'dim':'';
+  $('#schema').innerHTML=tabs.map(n=>{
+    const cols=db.exec('PRAGMA table_info('+n+')')[0].values;
+    const cnt=db.exec('SELECT COUNT(*) FROM '+n)[0].values[0][0];
+    return '<details><summary><span>'+n+'</span><span class="pill '+kind(n)+'" style="margin-left:auto">'+cnt+'</span></summary><div class="cols">'+cols.map(c=>'<div class="col"><span>'+esc(c[1])+'</span><span>'+esc(c[2]||'')+'</span></div>').join('')+'<button class="btn sm" data-prev="'+n+'" type="button" style="margin-top:8px;align-self:flex-start">Preview rows</button></div></details>';
+  }).join('');
+  $$('[data-prev]').forEach(b=>b.addEventListener('click',()=>{$('#sql').value='SELECT * FROM '+b.dataset.prev+' LIMIT 10;';doRun();$('#sql').scrollIntoView({block:'center',behavior:'smooth'})}));
+}
+function doRun(){
+  const sql=$('#sql').value.trim();if(!sql)return null;
+  drafts[cur]=$('#sql').value;store.set('drafts',drafts);
+  try{const r=runSql(sql);renderResult(r);verdict('','');return r}
+  catch(e){verdict('no','<b>SQL error.</b> '+esc(e.message));$('#result').innerHTML='';$('#resMeta').textContent='';return null}
+}
+function doCheck(){
+  if(cur===0)return;
+  const r=doRun();if(!r)return;
+  if(!r.res){verdict('no','Your statement did not return rows. Use a SELECT.');return}
+  const e=EX[cur-1];let exp;
+  try{exp=db.exec(e.sql)[0]}catch(err){verdict('no','Internal checker error: '+esc(err.message));return}
+  const a=r.res.values,b=exp.values;
+  if(r.res.columns.length!==exp.columns.length){verdict('no','Not yet. Expected '+exp.columns.length+' columns ('+esc(e.cols)+'), you returned '+r.res.columns.length+'.');return}
+  if(a.length!==b.length){verdict('no','Not yet. Your query returned '+a.length+' rows; the expected result has '+b.length+'. Check your joins and filters.');return}
+  const k=rows=>rows.map(x=>x.map(norm).join('|')).sort();
+  const ka=k(a),kb=k(b);
+  if(ka.every((v,i)=>v===kb[i])){
+    solved[cur]=true;store.set('solved',solved);drawPicker();
+    verdict('ok','<b>Correct.</b> '+esc(e.why));
+  } else {
+    let d=0;for(let i=0;i<ka.length;i++)if(ka[i]!==kb[i])d++;
+    verdict('no','Not yet. The right number of rows and columns, but values differ in about '+d+' row'+(d===1?'':'s')+'. Check aggregation, rounding and which rows are included.');
+  }
+}
+function wire(){
+  $('#run').addEventListener('click',doRun);
+  $('#check').addEventListener('click',doCheck);
+  $('#hint').addEventListener('click',()=>{if(cur===0)return;$('#extra').innerHTML='<div class="verdict info"><b>Hint.</b> '+esc(EX[cur-1].hint)+'</div>'});
+  $('#solution').addEventListener('click',()=>{if(cur===0)return;const e=EX[cur-1];$('#extra').innerHTML='<div class="verdict info"><b>Solution</b><pre class="sol">'+esc(e.sql)+'</pre><div class="row" style="margin-top:10px"><button class="btn sm" id="useSol" type="button">Load into editor</button></div><p style="margin:10px 0 0" class="small">'+esc(e.why)+'</p></div>';$('#useSol').addEventListener('click',()=>{$('#sql').value=e.sql;doRun()})});
+  $('#sql').addEventListener('keydown',ev=>{
+    if((ev.ctrlKey||ev.metaKey)&&ev.key==='Enter'){ev.preventDefault();doRun()}
+    else if(ev.key==='Tab'){ev.preventDefault();const t=ev.target,s=t.selectionStart;t.value=t.value.slice(0,s)+'  '+t.value.slice(t.selectionEnd);t.selectionStart=t.selectionEnd=s+2}
+  });
+  $('#sql').addEventListener('input',()=>{drafts[cur]=$('#sql').value;store.set('drafts',drafts)});
+  let armed=false;
+  $('#resetDb').addEventListener('click',e=>{
+    if(!armed){armed=true;e.currentTarget.textContent='Click again to confirm';setTimeout(()=>{armed=false;$('#resetDb').textContent='Reset database'},2500);return}
+    armed=false;$('#resetDb').textContent='Reset database';db.close();db=buildDb(SQLm);drawSchema();verdict('info','Database restored to its original data.');
+  });
+  $('#themeBtn').addEventListener('click',()=>{const root=document.documentElement;const dark=root.dataset.theme?root.dataset.theme==='dark':matchMedia('(prefers-color-scheme: dark)').matches;root.dataset.theme=dark?'light':'dark'});
+}
+function boot(){
+  if(typeof initSqlJs!=='function'){$('#boot').innerHTML='The SQL engine could not be loaded. Check your connection and reload the page.';return}
+  initSqlJs().then(SQL=>{
+    SQLm=SQL;db=buildDb(SQL);
+    $('#boot').hidden=true;$('#app').hidden=false;
+    window.__lab={db:()=>db,EX};
+    drawPicker();drawSchema();wire();selectEx(cur);
+  }).catch(e=>{$('#boot').textContent='The SQL engine failed to start: '+e.message});
+}
+boot();
+</script>
