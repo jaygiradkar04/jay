@@ -105,6 +105,16 @@ th{background:var(--surface2);position:sticky;top:0;font-weight:600;font-size:.7
 td.n{text-align:right} td.null{color:var(--muted);font-style:italic}
 tr:last-child td{border-bottom:0}
 pre.sol{background:var(--code-bg);color:var(--code-fg);border-radius:10px;padding:14px;overflow-x:auto;font-family:var(--f-mono);font-size:.78rem;line-height:1.6;margin:10px 0 0}
+/* engine panel */
+.eng-head{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px}
+.pipe{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-bottom:12px}
+.pipe div{background:var(--surface2);border-radius:8px;padding:8px 10px;font-size:.74rem;color:var(--muted)}
+.pipe b{display:block;font-family:var(--f-head);color:var(--fg);font-size:.95rem;font-variant-numeric:tabular-nums}
+.plan{font-family:var(--f-mono);font-size:.76rem;line-height:1.5;border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:var(--surface2);overflow-x:auto}
+.plan .node{white-space:nowrap;padding:2px 0}
+.plan .kids{margin-left:14px;border-left:1px solid var(--line);padding-left:10px}
+.plan .tag{font-family:var(--f-body);font-size:.66rem;font-weight:600;padding:1px 6px;border-radius:99px;margin-right:6px}
+.plan .tag.scan{background:var(--fact-bg);color:var(--fact)} .plan .tag.idx{background:var(--good-bg);color:var(--good)} .plan .tag.tmp{background:var(--accent-bg);color:var(--accent)} .plan .tag.oth{background:var(--surface);color:var(--muted)}
 details.notes{margin-top:14px;border:1px solid var(--line);border-radius:10px;background:var(--surface)}
 details.notes summary{padding:10px 14px;cursor:pointer;font-weight:500;font-size:.88rem}
 details.notes ul{margin:0;padding:0 14px 12px 32px;font-size:.82rem;color:var(--muted)}
@@ -176,6 +186,10 @@ details.notes ul{margin:0;padding:0 14px 12px 32px;font-size:.82rem;color:var(--
         <section class="card">
           <div class="row" style="justify-content:space-between;margin-bottom:8px"><h3>Result</h3><span class="small" id="resMeta"></span></div>
           <div id="result"><div class="small">Run a query to see rows here.</div></div>
+        </section>
+        <section class="card" id="engineCard">
+          <div class="eng-head"><h3>Query engine</h3><span class="small" id="engName"></span></div>
+          <div id="engine"><div class="small">When you run a query, this shows how the engine handled it: the steps and timings, and the execution plan it chose.</div></div>
         </section>
       </div>
     </div>
@@ -597,7 +611,39 @@ let drafts=store.get('drafts',{});
 let view=store.get('view','query');
 const rowsOf=res=>res&&res.length?res[res.length-1]:null;
 const norm=v=>v===null?'NULL':typeof v==='number'?(Math.round(v*100)/100).toFixed(2):String(v);
-function runSql(sql){const t0=performance.now();const res=db.exec(sql);return {res:rowsOf(res),ms:performance.now()-t0,changed:db.getRowsModified()}}
+function runSql(sql){
+  const t0=performance.now();
+  const body=sql.trim().replace(/;\s*$/,'');
+  const single=!body.includes(';')&&/^\s*(with|select)\b/i.test(body);
+  if(single){
+    const stmt=db.prepare(body);const t1=performance.now();
+    const columns=stmt.getColumnNames();const values=[];
+    try{while(stmt.step())values.push(stmt.get())}finally{stmt.free()}
+    const t2=performance.now();
+    return {res:{columns,values},ms:t2-t0,parseMs:t1-t0,execMs:t2-t1,changed:0,single:true,body};
+  }
+  const res=db.exec(sql);const t2=performance.now();
+  return {res:rowsOf(res),ms:t2-t0,parseMs:null,execMs:t2-t0,changed:db.getRowsModified(),single:false,body};
+}
+function renderEngine(r){
+  let ver='';try{ver=db.exec('SELECT sqlite_version()')[0].values[0][0]}catch(e){}
+  $('#engName').textContent='SQLite '+ver+' \u00b7 in your browser (sql.js)';
+  const rows=r.res?r.res.values.length:0;
+  const f=v=>v===null?'\u2013':(v<10?v.toFixed(1):Math.round(v))+' ms';
+  let h='<div class="pipe"><div>Parse and plan<b>'+f(r.parseMs)+'</b></div><div>Execute and fetch<b>'+f(r.execMs)+'</b></div><div>Rows returned<b>'+rows+'</b></div><div>Statement<b>'+(r.single?'SELECT':'other')+'</b></div></div>';
+  if(r.single){
+    try{
+      const pl=db.exec('EXPLAIN QUERY PLAN '+r.body);
+      const list=pl.length?pl[0].values:[];
+      const kids={};list.forEach(x=>{(kids[x[1]]=kids[x[1]]||[]).push(x)});
+      const tag=d=>/^SCAN/.test(d)?['scan','full scan']:/^SEARCH/.test(d)?['idx','index lookup']:/TEMP B-TREE/.test(d)?['tmp','sort / group']:['oth','step'];
+      const draw=id=>(kids[id]||[]).map(x=>{const t=tag(x[3]);return '<div class="node"><span class="tag '+t[0]+'">'+t[1]+'</span>'+esc(x[3])+'</div>'+(kids[x[0]]?'<div class="kids">'+draw(x[0])+'</div>':'')}).join('');
+      h+='<div class="small" style="margin-bottom:6px">Execution plan chosen by the engine (EXPLAIN QUERY PLAN)</div><div class="plan">'+(draw(0)||'No plan returned.')+'</div>';
+      h+='<p class="small" style="margin:8px 0 0"><b>full scan</b> reads every row of the table. <b>index lookup</b> jumps straight to matching rows. <b>sort / group</b> builds a temporary structure for ORDER BY, GROUP BY or DISTINCT. Fact tables are large, so scans on them are normal here.</p>';
+    }catch(e){h+='<div class="small">Plan not available for this query.</div>'}
+  } else h+='<div class="small">Execution plans are shown for single SELECT or WITH queries.</div>';
+  $('#engine').innerHTML=h;
+}
 function renderResult(r){
   if(!r.res){$('#result').innerHTML='<div class="small">Statement ran. Rows changed: '+r.changed+'. Reset the database to restore the original data.</div>';$('#resMeta').textContent='';return}
   const {columns,values}=r.res;const shown=values.slice(0,200);
@@ -692,8 +738,8 @@ function drawPicker(){
 function doRun(){
   const sql=$('#sql').value.trim();if(!sql)return null;
   drafts[cur]=$('#sql').value;store.set('drafts',drafts);
-  try{const r=runSql(sql);renderResult(r);verdict('','');highlight();return r}
-  catch(e){verdict('no','<b>SQL error.</b> '+esc(e.message));$('#result').innerHTML='';$('#resMeta').textContent='';return null}
+  try{const r=runSql(sql);renderResult(r);renderEngine(r);verdict('','');highlight();return r}
+  catch(e){verdict('no','<b>SQL error.</b> '+esc(e.message));$('#result').innerHTML='';$('#resMeta').textContent='';$('#engine').innerHTML='<div class="small">The engine rejected the statement at the parse step, so no plan was produced.</div>';return null}
 }
 function doCheck(){
   if(cur===0)return;
