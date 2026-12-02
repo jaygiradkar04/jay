@@ -48,13 +48,17 @@ header.top{display:flex;justify-content:space-between;align-items:center;gap:14p
 .pill.fact{background:var(--fact-bg);color:var(--fact)} .pill.dim{background:var(--dim-bg);color:var(--dim)}
 .small{font-size:.78rem;color:var(--muted)}
 /* picker strip */
-.strip{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-bottom:12px;padding:10px 12px}
-.picker{display:flex;gap:5px;flex-wrap:wrap;flex:1;min-width:0}
-.chip{position:relative;border:1px solid var(--line);background:var(--surface);border-radius:8px;width:38px;height:36px;font-family:var(--f-mono);font-size:.78rem;font-weight:500;padding:0}
+.strip{display:flex;flex-direction:column;gap:10px;margin-bottom:12px;padding:12px}
+.picker{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px 18px;flex:1;min-width:0}
+.lvg{display:flex;flex-direction:column;gap:5px;min-width:0}
+.lvl{font-size:.72rem;color:var(--muted);line-height:1.25}
+.lvl b{display:block;color:var(--fg);font-family:var(--f-head);font-size:.78rem}
+.chips{display:flex;gap:5px;flex-wrap:wrap}
+.chip{position:relative;border:1px solid var(--line);background:var(--surface);border-radius:8px;width:38px;height:34px;font-family:var(--f-mono);font-size:.78rem;font-weight:500;padding:0}
 .chip[aria-current="true"]{background:var(--accent-bg);border-color:var(--accent);color:var(--accent)}
 .chip.done::after{content:"";position:absolute;top:3px;right:3px;width:6px;height:6px;border-radius:50%;background:var(--good)}
 .chip.easy:not([aria-current="true"]){border-bottom:3px solid var(--good)} .chip.med:not([aria-current="true"]){border-bottom:3px solid var(--fact)} .chip.hard:not([aria-current="true"]){border-bottom:3px solid var(--bad)}
-.prog{display:flex;align-items:center;gap:8px;min-width:150px}
+.prog{display:flex;align-items:center;gap:8px;order:-1}
 .meter{height:6px;border-radius:99px;background:var(--surface2);overflow:hidden;flex:1;min-width:70px}
 .meter span{display:block;height:100%;background:var(--good);width:0;transition:width .3s}
 /* seg toggle (mobile) */
@@ -125,13 +129,12 @@ details.notes ul{margin:0;padding:0 14px 12px 32px;font-size:.82rem;color:var(--
   .seg{display:flex}
   body[data-view="query"] .model{display:none}
   body[data-view="model"] .rightcol{display:none}
-  .prog{min-width:100%}
 }
 @media(max-width:600px){
   h1{font-size:1.3rem}
   textarea#sql{min-height:200px;font-size:.8rem}
   .row .btn{flex:1 1 auto}
-  .chip{width:calc((100% - 5*5px)/6);min-width:38px}
+  .chip{width:40px}
 }
 @media(prefers-reduced-motion:reduce){.meter span{transition:none}}
 </style>
@@ -141,7 +144,7 @@ details.notes ul{margin:0;padding:0 14px 12px 32px;font-size:.82rem;color:var(--
     <div>
       <div class="kicker">Dimensional modeling in SQL</div>
       <h1>Kimball SQL Lab</h1>
-      <p class="lead">Twenty exercises against a retail, inventory, customer and order warehouse. Data model on the left, query on the right. Runs in your browser on SQLite; nothing is sent anywhere.</p>
+      <p class="lead">40 questions in six levels, from SELECT basics to warehouse engineering, on a retail, inventory, customer and order warehouse. Data model on the left, query on the right. Runs in your browser on SQLite; nothing is sent anywhere.</p>
     </div>
     <div class="row"><button class="btn" id="resetDb" type="button">Reset database</button><button class="btn" id="themeBtn" type="button">Toggle theme</button></div>
   </header>
@@ -204,285 +207,412 @@ details.notes ul{margin:0;padding:0 14px 12px 32px;font-size:.82rem;color:var(--
 <script>
 const $=(s,r=document)=>r.querySelector(s), $$=(s,r=document)=>[...r.querySelectorAll(s)];
 const esc=s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
-const PREFIX='sqllab:';
+const PREFIX='sqllab2:';
 const store={get(k,d){try{const v=localStorage.getItem(PREFIX+k);return v?JSON.parse(v):d}catch(e){return d}},set(k,v){try{localStorage.setItem(PREFIX+k,JSON.stringify(v))}catch(e){}}};
 
-/* ---------------- exercises ---------------- */
+/* ---------------- exercises (graded: basics to advanced) ---------------- */
+const LEVELS=[{"n":1,"name":"Basics: SELECT, WHERE, ORDER BY","lv":"easy"},{"n":2,"name":"Aggregation: GROUP BY, HAVING, CASE","lv":"easy"},{"n":3,"name":"Joins: inner, left, anti","lv":"med"},{"n":4,"name":"Star schema reporting","lv":"med"},{"n":5,"name":"Analytics: windows and CTEs","lv":"hard"},{"n":6,"name":"Warehouse engineering: history, loads, controls","lv":"hard"}];
 const EX=[
-{lv:'easy',t:'Sales and gross profit by category',
- q:'Report sales and gross profit (extended sales minus extended cost) for each product category, largest sales first.',
- cols:'category, sales, gross_profit',
- hint:'Join fact_sales to dim_product on product_key, then GROUP BY category. Gross profit is SUM(sales - cost), both are additive.',
- why:'Classic star query: filter and group on dimension attributes, sum additive facts. Extended amounts are stored so they can be summed safely.',
- sql:`SELECT p.category,
-       ROUND(SUM(f.extended_sales_amount), 2) AS sales,
-       ROUND(SUM(f.extended_sales_amount - f.extended_cost), 2) AS gross_profit
-FROM fact_sales f
-JOIN dim_product p ON p.product_key = f.product_key
-GROUP BY p.category
-ORDER BY sales DESC;`},
-{lv:'easy',t:'Weekend sales by region',
- q:'Total sales on weekend days only, by store region.',
- cols:'region, weekend_sales',
- hint:'dim_date has an is_weekend flag. Join the date and store dimensions, then filter.',
- why:'Business-friendly dimension attributes (flags in the date dimension) turn calendar logic into a simple filter.',
- sql:`SELECT s.region,
-       ROUND(SUM(f.extended_sales_amount), 2) AS weekend_sales
-FROM fact_sales f
-JOIN dim_date d  ON d.date_key  = f.date_key
-JOIN dim_store s ON s.store_key = f.store_key
-WHERE d.is_weekend = 1
-GROUP BY s.region;`},
-{lv:'easy',t:'Gross margin percent by store',
- q:'For each store, show total sales and gross margin percent, rounded to one decimal place (100 * gross profit / sales).',
- cols:'store_name, sales, gross_margin_pct',
- hint:'Margin percent is non-additive. Sum the numerator and denominator first, then divide. Never average per-row percentages.',
- why:'Non-additive facts are stored as additive components. The ratio is computed after aggregation.',
- sql:`SELECT s.store_name,
-       ROUND(SUM(f.extended_sales_amount), 2) AS sales,
-       ROUND(100.0 * SUM(f.extended_sales_amount - f.extended_cost)
-             / SUM(f.extended_sales_amount), 1) AS gross_margin_pct
-FROM fact_sales f
-JOIN dim_store s ON s.store_key = f.store_key
-GROUP BY s.store_name;`},
-{lv:'easy',t:'Monthly sales by department',
- q:'Monthly sales for each department, ordered by month then department. Show the month name.',
- cols:'month_name, department, sales',
- hint:'Group by month_key as well as month_name so months sort chronologically.',
- why:'The date dimension supplies every calendar grouping. No date math in the query.',
- sql:`SELECT d.month_name, p.department,
-       ROUND(SUM(f.extended_sales_amount), 2) AS sales
-FROM fact_sales f
-JOIN dim_date d    ON d.date_key    = f.date_key
-JOIN dim_product p ON p.product_key = f.product_key
-GROUP BY d.month_key, d.month_name, p.department
-ORDER BY d.month_key, p.department;`},
-{lv:'easy',t:'Average basket by store',
- q:'For each store, count distinct POS transactions and compute the average basket (total sales divided by transaction count).',
- cols:'store_name, transactions, avg_basket',
- hint:'pos_txn_number is a degenerate dimension in the fact table. COUNT(DISTINCT ...) it.',
- why:'Degenerate dimensions group line items into the original transaction without needing a dimension table.',
- sql:`SELECT s.store_name,
-       COUNT(DISTINCT f.pos_txn_number) AS transactions,
-       ROUND(SUM(f.extended_sales_amount) * 1.0
-             / COUNT(DISTINCT f.pos_txn_number), 2) AS avg_basket
-FROM fact_sales f
-JOIN dim_store s ON s.store_key = f.store_key
-GROUP BY s.store_name;`},
-{lv:'med',t:'Top 2 products per category',
- q:'Within each category, show the two products with the highest sales, with their rank.',
- cols:'category, product_name, sales, rnk',
- hint:'Aggregate to product level in a CTE, then RANK() OVER (PARTITION BY category ORDER BY sales DESC) and filter rnk <= 2.',
- why:'Dimensional models pair well with window functions: the star gives clean grain, the window ranks within a dimension attribute.',
- sql:`WITH t AS (
-  SELECT p.category, p.product_name,
-         SUM(f.extended_sales_amount) AS sales
-  FROM fact_sales f
-  JOIN dim_product p ON p.product_key = f.product_key
-  GROUP BY p.category, p.product_name
-), r AS (
-  SELECT *, RANK() OVER (PARTITION BY category ORDER BY sales DESC) AS rnk
-  FROM t
-)
-SELECT category, product_name, ROUND(sales, 2) AS sales, rnk
-FROM r
-WHERE rnk <= 2;`},
-{lv:'med',t:'Promotion effect on units per line',
- q:'For each promotion (including No Promotion), show the number of sales lines and the average units per line.',
- cols:'promo_name, lines, avg_qty_per_line',
- hint:'Join dim_promotion. The No Promotion row (key 0) is a real dimension row, so an inner join keeps it.',
- why:'The causal promotion dimension includes a No Promotion row instead of NULL keys, which makes lift analysis a plain GROUP BY.',
- sql:`SELECT pr.promo_name,
-       COUNT(*) AS lines,
-       ROUND(AVG(f.quantity), 2) AS avg_qty_per_line
-FROM fact_sales f
-JOIN dim_promotion pr ON pr.promotion_key = f.promotion_key
-GROUP BY pr.promo_name;`},
-{lv:'med',t:'Promoted but did not sell',
- q:'fact_promo_coverage lists every product-store-day that was on promotion. For each product, count the coverage rows with no matching sale (same date, product, store and promotion).',
- cols:'product_name, unsold_store_days',
- hint:'NOT EXISTS against fact_sales, correlated on all four keys. Then group by product.',
- why:'Factless coverage tables record what could have happened. Comparing them with the activity fact answers "what did not happen".',
- sql:`SELECT p.product_name, COUNT(*) AS unsold_store_days
-FROM fact_promo_coverage c
-JOIN dim_product p ON p.product_key = c.product_key
-WHERE NOT EXISTS (
-  SELECT 1 FROM fact_sales f
-  WHERE f.date_key      = c.date_key
-    AND f.product_key   = c.product_key
-    AND f.store_key     = c.store_key
-    AND f.promotion_key = c.promotion_key)
-GROUP BY p.product_name
-ORDER BY unsold_store_days DESC;`},
-{lv:'med',t:'Month-end inventory by category',
- q:'Using the daily inventory snapshot, show total quantity on hand at the end of February 2024 for each category.',
- cols:'category, month_end_on_hand',
- hint:'Do not sum every day. Filter to the last day of the month using dim_date.last_day_of_month and month_key 202402.',
- why:'Quantity on hand is semi-additive: sum across products and stores, never across time. Use period end or an average.',
- sql:`SELECT p.category, SUM(i.qty_on_hand) AS month_end_on_hand
-FROM fact_inventory i
-JOIN dim_date d    ON d.date_key    = i.date_key
-JOIN dim_product p ON p.product_key = i.product_key
-WHERE d.month_key = 202402 AND d.last_day_of_month = 1
-GROUP BY p.category;`},
-{lv:'med',t:'Average daily on-hand by product',
- q:'For March 2024, compute each product\'s average daily total on hand (sum across stores each day, then average across days).',
- cols:'product_name, avg_daily_on_hand',
- hint:'Two steps. First sum across stores per product and day in a CTE. Then AVG across the days, rounded to one decimal.',
- why:'Averaging across time is the correct treatment for a semi-additive fact, but only after summing across the additive dimensions.',
- sql:`WITH daily AS (
-  SELECT i.product_key, i.date_key, SUM(i.qty_on_hand) AS total
-  FROM fact_inventory i
-  JOIN dim_date d ON d.date_key = i.date_key
-  WHERE d.month_key = 202403
-  GROUP BY i.product_key, i.date_key
-)
-SELECT p.product_name, ROUND(AVG(daily.total), 1) AS avg_daily_on_hand
-FROM daily
-JOIN dim_product p ON p.product_key = daily.product_key
-GROUP BY p.product_name
-ORDER BY p.product_name;`},
-{lv:'hard',t:'Inventory turns (drill across)',
- q:'For February 2024, by category: units sold, average daily on-hand units (sum across stores per day, then average), and turns = units sold / average on-hand, rounded to 3 decimals.',
- cols:'category, units_sold, avg_on_hand, turns',
- hint:'Build one CTE per fact table at the same grain (category), then join the two results on category. Do not join the facts to each other.',
- why:'Drilling across: one query per fact table grouped on a conformed attribute (category), merged on the row headers. Joining facts directly would fan out and double count.',
- sql:`WITH s AS (
-  SELECT p.category, SUM(f.quantity) AS units_sold
-  FROM fact_sales f
-  JOIN dim_date d    ON d.date_key    = f.date_key
-  JOIN dim_product p ON p.product_key = f.product_key
-  WHERE d.month_key = 202402
-  GROUP BY p.category
-), daily AS (
-  SELECT p.category, i.date_key, SUM(i.qty_on_hand) AS total
-  FROM fact_inventory i
-  JOIN dim_date d    ON d.date_key    = i.date_key
-  JOIN dim_product p ON p.product_key = i.product_key
-  WHERE d.month_key = 202402
-  GROUP BY p.category, i.date_key
-), a AS (
-  SELECT category, AVG(total) AS avg_on_hand FROM daily GROUP BY category
-)
-SELECT s.category, s.units_sold,
-       ROUND(a.avg_on_hand, 1) AS avg_on_hand,
-       ROUND(s.units_sold * 1.0 / a.avg_on_hand, 3) AS turns
-FROM s JOIN a ON a.category = s.category;`},
-{lv:'med',t:'Sales by city as it was (SCD Type 2)',
- q:'Total sales by the customer\'s city as of each sale, ignoring the UNKNOWN customer row.',
- cols:'city, sales',
- hint:'The fact table stores the surrogate key of the customer version in effect at sale time. A plain join on customer_key is already "as-was".',
- why:'Type 2 preserves history: facts keep the surrogate key of the version that existed when they happened.',
- sql:`SELECT c.city, ROUND(SUM(f.extended_sales_amount), 2) AS sales
-FROM fact_sales f
-JOIN dim_customer c ON c.customer_key = f.customer_key
-WHERE c.customer_id <> 'UNKNOWN'
-GROUP BY c.city;`},
-{lv:'hard',t:'Sales by current city (as-is)',
- q:'Re-state the same sales by the customer\'s CURRENT city (the row with current_flag = \'Y\'), ignoring UNKNOWN.',
- cols:'city, sales',
- hint:'Join the fact to its dimension version, then join dim_customer again on customer_id restricted to current_flag = \'Y\'.',
- why:'This is the Type 7 idea: the durable key lets you view the same facts through the current-only dimension as well as the historical one.',
- sql:`SELECT cur.city, ROUND(SUM(f.extended_sales_amount), 2) AS sales
-FROM fact_sales f
-JOIN dim_customer h   ON h.customer_key = f.customer_key
-JOIN dim_customer cur ON cur.customer_id = h.customer_id
-                     AND cur.current_flag = 'Y'
-WHERE h.customer_id <> 'UNKNOWN'
-GROUP BY cur.city;`},
-{lv:'easy',t:'Which customers have history?',
- q:'List customers that have more than one version in dim_customer, with the version count and first effective date. Exclude UNKNOWN.',
- cols:'customer_id, versions, first_effective',
- hint:'GROUP BY customer_id with HAVING COUNT(*) > 1.',
- why:'A durable natural key ties together the Type 2 versions of one entity. Counting versions is the first integrity check.',
- sql:`SELECT customer_id, COUNT(*) AS versions,
-       MIN(effective_date) AS first_effective
-FROM dim_customer
-WHERE customer_id <> 'UNKNOWN'
-GROUP BY customer_id
-HAVING COUNT(*) > 1
-ORDER BY customer_id;`},
-{lv:'hard',t:'Detect SCD changes from staging',
- q:'stg_customer is tonight\'s source feed. Return each customer_id that is either NEW (no current row) or CHANGED (city or segment differs from the current row), with the label.',
- cols:'customer_id, change_type',
- hint:'LEFT JOIN staging to the current dimension rows (current_flag = \'Y\'). Missing match means NEW; different city or segment means CHANGED.',
- why:'Change detection is the first half of the SCD Type 2 load. The second half expires the old row and inserts a new version.',
- sql:`SELECT s.customer_id,
-       CASE WHEN c.customer_id IS NULL THEN 'NEW' ELSE 'CHANGED' END AS change_type
-FROM stg_customer s
-LEFT JOIN dim_customer c
-  ON c.customer_id = s.customer_id AND c.current_flag = 'Y'
-WHERE c.customer_id IS NULL
-   OR c.city <> s.city
-   OR c.segment <> s.segment
-ORDER BY s.customer_id;`},
-{lv:'hard',t:'Surrogate key pipeline for late sales',
- q:'stg_sales_late has sales arriving after the fact. For each row return sale_date, customer_id and the customer_key in effect on the sale date. If the customer is not found, use 0 (the Unknown member).',
- cols:'sale_date, customer_id, customer_key',
- hint:'LEFT JOIN dim_customer on customer_id AND sale_date BETWEEN effective_date AND expiration_date. Wrap the key in COALESCE(..., 0).',
- why:'The surrogate key pipeline uses a date-effective lookup so late-arriving facts get the dimension version that was true at the time, and misses land on the Unknown row.',
- sql:`SELECT s.sale_date, s.customer_id,
-       COALESCE(c.customer_key, 0) AS customer_key
-FROM stg_sales_late s
-LEFT JOIN dim_customer c
-  ON c.customer_id = s.customer_id
- AND s.sale_date BETWEEN c.effective_date AND c.expiration_date;`},
-{lv:'med',t:'Weighted vs impact charges (bridge table)',
- q:'Billing claims point to a diagnosis group. Using the bridge table, show for each diagnosis the weighted charges (charge x weighting_factor) and the impact charges (full charge of every claim touching it).',
- cols:'diagnosis_name, weighted_charges, impact_charges',
- hint:'fact_billing joins bridge_dx_group on dx_group_key, then dim_diagnosis on diagnosis_key. Summing weighted charges across all diagnoses equals total charges.',
- why:'Weights that sum to 1.0 per group prevent double counting. The unweighted impact view is also valid but must never be added up across diagnoses.',
- sql:`SELECT dx.diagnosis_name,
-       ROUND(SUM(f.charge_amount * b.weighting_factor), 2) AS weighted_charges,
-       ROUND(SUM(f.charge_amount), 2) AS impact_charges
-FROM fact_billing f
-JOIN bridge_dx_group b ON b.dx_group_key = f.dx_group_key
-JOIN dim_diagnosis dx  ON dx.diagnosis_key = b.diagnosis_key
-GROUP BY dx.diagnosis_name
-ORDER BY dx.diagnosis_name;`},
-{lv:'hard',t:'Order-to-ship lag (accumulating snapshot)',
- q:'For orders that have shipped, by order month_key, show the number of shipped orders and the average days from order date to ship date, rounded to one decimal.',
- cols:'order_month, shipped_orders, avg_order_to_ship_days',
- hint:'Join dim_date twice (once for order_date_key, once for ship_date_key). Use julianday() on full_date. Inner joining the ship date drops unshipped orders.',
- why:'Role-playing dimensions: one date dimension used as order date and ship date. Lag facts come from the milestone columns of an accumulating snapshot.',
- sql:`SELECT od.month_key AS order_month,
-       COUNT(*) AS shipped_orders,
-       ROUND(AVG(julianday(sd.full_date) - julianday(od.full_date)), 1)
-         AS avg_order_to_ship_days
-FROM fact_order_pipeline o
-JOIN dim_date od ON od.date_key = o.order_date_key
-JOIN dim_date sd ON sd.date_key = o.ship_date_key
-GROUP BY od.month_key
-ORDER BY od.month_key;`},
-{lv:'hard',t:'Stuck orders',
- q:'As of 2024-03-31, find approved orders that have not shipped and have been waiting more than 5 days since approval. Return order_number, approved_on and days_waiting (integer).',
- cols:'order_number, approved_on, days_waiting',
- hint:'ship_date_key IS NULL and approved_date_key IS NOT NULL. Days waiting = julianday(\'2024-03-31\') - julianday(approved date).',
- why:'Accumulating snapshots answer "where is each item in the pipeline". NULL milestone keys (or a "not yet" date row) mark steps that have not happened.',
- sql:`SELECT o.order_number, ad.full_date AS approved_on,
-       CAST(julianday('2024-03-31') - julianday(ad.full_date) AS INTEGER) AS days_waiting
-FROM fact_order_pipeline o
-JOIN dim_date ad ON ad.date_key = o.approved_date_key
-WHERE o.ship_date_key IS NULL
-  AND julianday('2024-03-31') - julianday(ad.full_date) > 5
-ORDER BY days_waiting DESC, o.order_number;`},
-{lv:'hard',t:'Running total within a month',
- q:'For February 2024 show each day\'s total sales and the running total for the month.',
- cols:'full_date, daily_sales, running_total',
- hint:'Aggregate daily sales in a CTE, then SUM(daily_sales) OVER (ORDER BY full_date).',
- why:'A date dimension plus window functions gives period-to-date measures at query time, so you do not store year-to-date facts.',
- sql:`WITH daily AS (
-  SELECT d.full_date, SUM(f.extended_sales_amount) AS daily_sales
-  FROM fact_sales f
-  JOIN dim_date d ON d.date_key = f.date_key
-  WHERE d.month_key = 202402
-  GROUP BY d.full_date
-)
-SELECT full_date,
-       ROUND(daily_sales, 2) AS daily_sales,
-       ROUND(SUM(daily_sales) OVER (ORDER BY full_date), 2) AS running_total
-FROM daily
-ORDER BY full_date;`}
+ {
+  "t": "List the stores",
+  "q": "List every store with its city and region, ordered by store name.",
+  "cols": "store_name, city, region",
+  "sql": "SELECT store_name, city, region\nFROM dim_store\nORDER BY store_name;",
+  "hint": "SELECT the three columns FROM dim_store and ORDER BY store_name.",
+  "why": "Every query starts with SELECT ... FROM. A dimension is a table of descriptive rows.",
+  "L": 1,
+  "lv": "easy"
+ },
+ {
+  "t": "Products over $3",
+  "q": "List products with a list price above 3.00: name and price, most expensive first (break ties by name).",
+  "cols": "product_name, list_price",
+  "sql": "SELECT product_name, list_price\nFROM dim_product\nWHERE list_price > 3\nORDER BY list_price DESC, product_name;",
+  "hint": "WHERE list_price > 3, then ORDER BY list_price DESC, product_name.",
+  "why": "WHERE filters rows; ORDER BY ... DESC sorts largest first.",
+  "L": 1,
+  "lv": "easy"
+ },
+ {
+  "t": "Product categories",
+  "q": "List the distinct product categories alphabetically.",
+  "cols": "category",
+  "sql": "SELECT DISTINCT category\nFROM dim_product\nORDER BY category;",
+  "hint": "SELECT DISTINCT removes duplicate values.",
+  "why": "DISTINCT returns each value once. Category is a level in the product hierarchy.",
+  "L": 1,
+  "lv": "easy"
+ },
+ {
+  "t": "Dairy and bakery products",
+  "q": "List products in the Dairy or Bakery category with their category, ordered by category then product name.",
+  "cols": "product_name, category",
+  "sql": "SELECT product_name, category\nFROM dim_product\nWHERE category IN ('Dairy', 'Bakery')\nORDER BY category, product_name;",
+  "hint": "IN ('Dairy', 'Bakery').",
+  "why": "IN matches any value in a list.",
+  "L": 1,
+  "lv": "easy"
+ },
+ {
+  "t": "Large western stores",
+  "q": "List stores in the West region with at least 20,000 square feet: store name and size.",
+  "cols": "store_name, square_feet",
+  "sql": "SELECT store_name, square_feet\nFROM dim_store\nWHERE region = 'West' AND square_feet >= 20000;",
+  "hint": "Combine two conditions with AND.",
+  "why": "AND requires every condition to be true.",
+  "L": 1,
+  "lv": "easy"
+ },
+ {
+  "t": "Three priciest products",
+  "q": "Show the three products with the highest list price: name and price.",
+  "cols": "product_name, list_price",
+  "sql": "SELECT product_name, list_price\nFROM dim_product\nORDER BY list_price DESC\nLIMIT 3;",
+  "hint": "ORDER BY list_price DESC then LIMIT 3.",
+  "why": "LIMIT keeps the first N rows after sorting.",
+  "L": 1,
+  "lv": "easy"
+ },
+ {
+  "t": "SKUs starting with C",
+  "q": "List products whose sku starts with the letter C: sku and product name, ordered by sku.",
+  "cols": "sku, product_name",
+  "sql": "SELECT sku, product_name\nFROM dim_product\nWHERE sku LIKE 'C%'\nORDER BY sku;",
+  "hint": "LIKE 'C%' matches anything beginning with C.",
+  "why": "% in LIKE matches any run of characters.",
+  "L": 1,
+  "lv": "easy"
+ },
+ {
+  "t": "Orders not yet shipped",
+  "q": "List orders in the pipeline with no ship date yet: order number and amount, ordered by order number.",
+  "cols": "order_number, order_amount",
+  "sql": "SELECT order_number, order_amount\nFROM fact_order_pipeline\nWHERE ship_date_key IS NULL\nORDER BY order_number;",
+  "hint": "NULL needs IS NULL, not = NULL.",
+  "why": "In a pipeline table, NULL milestones mean the step has not happened yet.",
+  "L": 1,
+  "lv": "easy"
+ },
+ {
+  "t": "Overall sales totals",
+  "q": "In one row, show the number of sales lines, total sales and total units.",
+  "cols": "lines, total_sales, units",
+  "sql": "SELECT COUNT(*) AS lines,\n       ROUND(SUM(extended_sales_amount), 2) AS total_sales,\n       SUM(quantity) AS units\nFROM fact_sales;",
+  "hint": "COUNT(*), SUM and SUM with no GROUP BY.",
+  "why": "Aggregates collapse many rows into one value.",
+  "L": 2,
+  "lv": "easy"
+ },
+ {
+  "t": "Products per category",
+  "q": "Count products in each category, ordered by category.",
+  "cols": "category, products",
+  "sql": "SELECT category, COUNT(*) AS products\nFROM dim_product\nGROUP BY category\nORDER BY category;",
+  "hint": "GROUP BY category with COUNT(*).",
+  "why": "GROUP BY produces one row per distinct value.",
+  "L": 2,
+  "lv": "easy"
+ },
+ {
+  "t": "Price range per category",
+  "q": "For each category show the lowest, highest and average list price (average rounded to 2 decimals).",
+  "cols": "category, min_price, max_price, avg_price",
+  "sql": "SELECT category,\n       MIN(list_price) AS min_price,\n       MAX(list_price) AS max_price,\n       ROUND(AVG(list_price), 2) AS avg_price\nFROM dim_product\nGROUP BY category\nORDER BY category;",
+  "hint": "MIN, MAX and AVG in one GROUP BY.",
+  "why": "Several aggregates share one GROUP BY.",
+  "L": 2,
+  "lv": "easy"
+ },
+ {
+  "t": "Categories with at least 3 products",
+  "q": "Which categories have 3 or more products? Return category and count.",
+  "cols": "category, products",
+  "sql": "SELECT category, COUNT(*) AS products\nFROM dim_product\nGROUP BY category\nHAVING COUNT(*) >= 3\nORDER BY category;",
+  "hint": "Filter groups with HAVING, not WHERE.",
+  "why": "WHERE filters rows before grouping; HAVING filters groups after.",
+  "L": 2,
+  "lv": "easy"
+ },
+ {
+  "t": "Sales lines per month",
+  "q": "For each month (date_key / 100) count sales lines and total units.",
+  "cols": "month_key, lines, units",
+  "sql": "SELECT date_key / 100 AS month_key,\n       COUNT(*) AS lines,\n       SUM(quantity) AS units\nFROM fact_sales\nGROUP BY date_key / 100\nORDER BY month_key;",
+  "hint": "20240115 / 100 = 202401. Group by that expression.",
+  "why": "You can group by an expression. Later levels join dim_date instead.",
+  "L": 2,
+  "lv": "easy"
+ },
+ {
+  "t": "Price tiers",
+  "q": "Label each product Premium (list price 4 or more), Standard (2 or more) or Value, and count products per tier.",
+  "cols": "tier, products",
+  "sql": "SELECT CASE WHEN list_price >= 4 THEN 'Premium'\n            WHEN list_price >= 2 THEN 'Standard'\n            ELSE 'Value' END AS tier,\n       COUNT(*) AS products\nFROM dim_product\nGROUP BY tier;",
+  "hint": "CASE WHEN ... END, then GROUP BY the alias.",
+  "why": "CASE builds a derived label.",
+  "L": 2,
+  "lv": "easy"
+ },
+ {
+  "t": "Line items with names",
+  "q": "For sales on 2024-01-15 (date_key 20240115), show transaction number, product name, store name and quantity, ordered by transaction number then product name.",
+  "cols": "pos_txn_number, product_name, store_name, quantity",
+  "sql": "SELECT f.pos_txn_number, p.product_name, s.store_name, f.quantity\nFROM fact_sales f\nJOIN dim_product p ON p.product_key = f.product_key\nJOIN dim_store s   ON s.store_key   = f.store_key\nWHERE f.date_key = 20240115\nORDER BY f.pos_txn_number, p.product_name;",
+  "hint": "Join the fact to two dimensions and filter on date_key.",
+  "why": "Facts hold keys and numbers; dimensions turn keys into readable labels.",
+  "L": 3,
+  "lv": "med"
+ },
+ {
+  "t": "Promotion coverage per product, including none",
+  "q": "For every product count its rows in fact_promo_coverage, including products with none. Order by product name.",
+  "cols": "product_name, coverage_rows",
+  "sql": "SELECT p.product_name, COUNT(c.date_key) AS coverage_rows\nFROM dim_product p\nLEFT JOIN fact_promo_coverage c ON c.product_key = p.product_key\nGROUP BY p.product_name\nORDER BY p.product_name;",
+  "hint": "LEFT JOIN keeps products with no match. COUNT(c.date_key) ignores NULLs.",
+  "why": "LEFT JOIN preserves the left table. COUNT(column) versus COUNT(*) is a classic trap.",
+  "L": 3,
+  "lv": "med"
+ },
+ {
+  "t": "Sales by region and category",
+  "q": "Total sales by store region and product category, ordered by region then category.",
+  "cols": "region, category, sales",
+  "sql": "SELECT s.region, p.category,\n       ROUND(SUM(f.extended_sales_amount), 2) AS sales\nFROM fact_sales f\nJOIN dim_store s   ON s.store_key   = f.store_key\nJOIN dim_product p ON p.product_key = f.product_key\nGROUP BY s.region, p.category\nORDER BY s.region, p.category;",
+  "hint": "Join both dimensions and group by one attribute from each.",
+  "why": "A star query: slice a fact by attributes of two dimensions at once.",
+  "L": 3,
+  "lv": "med"
+ },
+ {
+  "t": "Weekend sales by day",
+  "q": "Total sales on weekend days, by day name.",
+  "cols": "day_name, sales",
+  "sql": "SELECT d.day_name, ROUND(SUM(f.extended_sales_amount), 2) AS sales\nFROM fact_sales f\nJOIN dim_date d ON d.date_key = f.date_key\nWHERE d.is_weekend = 1\nGROUP BY d.day_name;",
+  "hint": "dim_date has an is_weekend flag.",
+  "why": "The date dimension carries calendar attributes so you never compute weekends yourself.",
+  "L": 3,
+  "lv": "med"
+ },
+ {
+  "t": "Products never promoted",
+  "q": "List products that never appear in fact_promo_coverage, ordered by name.",
+  "cols": "product_name",
+  "sql": "SELECT p.product_name\nFROM dim_product p\nWHERE NOT EXISTS (\n  SELECT 1 FROM fact_promo_coverage c\n  WHERE c.product_key = p.product_key)\nORDER BY p.product_name;",
+  "hint": "NOT EXISTS with a correlated subquery, or LEFT JOIN ... IS NULL.",
+  "why": "An anti-join finds rows with no match.",
+  "L": 3,
+  "lv": "med"
+ },
+ {
+  "lv": "med",
+  "t": "Sales and gross profit by category",
+  "q": "Report sales and gross profit (extended sales minus extended cost) for each product category, largest sales first.",
+  "cols": "category, sales, gross_profit",
+  "hint": "Join fact_sales to dim_product on product_key, then GROUP BY category. Gross profit is SUM(sales - cost), both are additive.",
+  "why": "Classic star query: filter and group on dimension attributes, sum additive facts. Extended amounts are stored so they can be summed safely.",
+  "sql": "SELECT p.category,\n       ROUND(SUM(f.extended_sales_amount), 2) AS sales,\n       ROUND(SUM(f.extended_sales_amount - f.extended_cost), 2) AS gross_profit\nFROM fact_sales f\nJOIN dim_product p ON p.product_key = f.product_key\nGROUP BY p.category\nORDER BY sales DESC;",
+  "L": 4
+ },
+ {
+  "lv": "med",
+  "t": "Weekend sales by region",
+  "q": "Total sales on weekend days only, by store region.",
+  "cols": "region, weekend_sales",
+  "hint": "dim_date has an is_weekend flag. Join the date and store dimensions, then filter.",
+  "why": "Business-friendly dimension attributes (flags in the date dimension) turn calendar logic into a simple filter.",
+  "sql": "SELECT s.region,\n       ROUND(SUM(f.extended_sales_amount), 2) AS weekend_sales\nFROM fact_sales f\nJOIN dim_date d  ON d.date_key  = f.date_key\nJOIN dim_store s ON s.store_key = f.store_key\nWHERE d.is_weekend = 1\nGROUP BY s.region;",
+  "L": 4
+ },
+ {
+  "lv": "med",
+  "t": "Gross margin percent by store",
+  "q": "For each store, show total sales and gross margin percent, rounded to one decimal place (100 * gross profit / sales).",
+  "cols": "store_name, sales, gross_margin_pct",
+  "hint": "Margin percent is non-additive. Sum the numerator and denominator first, then divide. Never average per-row percentages.",
+  "why": "Non-additive facts are stored as additive components. The ratio is computed after aggregation.",
+  "sql": "SELECT s.store_name,\n       ROUND(SUM(f.extended_sales_amount), 2) AS sales,\n       ROUND(100.0 * SUM(f.extended_sales_amount - f.extended_cost)\n             / SUM(f.extended_sales_amount), 1) AS gross_margin_pct\nFROM fact_sales f\nJOIN dim_store s ON s.store_key = f.store_key\nGROUP BY s.store_name;",
+  "L": 4
+ },
+ {
+  "lv": "med",
+  "t": "Monthly sales by department",
+  "q": "Monthly sales for each department, ordered by month then department. Show the month name.",
+  "cols": "month_name, department, sales",
+  "hint": "Group by month_key as well as month_name so months sort chronologically.",
+  "why": "The date dimension supplies every calendar grouping. No date math in the query.",
+  "sql": "SELECT d.month_name, p.department,\n       ROUND(SUM(f.extended_sales_amount), 2) AS sales\nFROM fact_sales f\nJOIN dim_date d    ON d.date_key    = f.date_key\nJOIN dim_product p ON p.product_key = f.product_key\nGROUP BY d.month_key, d.month_name, p.department\nORDER BY d.month_key, p.department;",
+  "L": 4
+ },
+ {
+  "lv": "med",
+  "t": "Average basket by store",
+  "q": "For each store, count distinct POS transactions and compute the average basket (total sales divided by transaction count).",
+  "cols": "store_name, transactions, avg_basket",
+  "hint": "pos_txn_number is a degenerate dimension in the fact table. COUNT(DISTINCT ...) it.",
+  "why": "Degenerate dimensions group line items into the original transaction without needing a dimension table.",
+  "sql": "SELECT s.store_name,\n       COUNT(DISTINCT f.pos_txn_number) AS transactions,\n       ROUND(SUM(f.extended_sales_amount) * 1.0\n             / COUNT(DISTINCT f.pos_txn_number), 2) AS avg_basket\nFROM fact_sales f\nJOIN dim_store s ON s.store_key = f.store_key\nGROUP BY s.store_name;",
+  "L": 4
+ },
+ {
+  "lv": "med",
+  "t": "Promotion effect on units per line",
+  "q": "For each promotion (including No Promotion), show the number of sales lines and the average units per line.",
+  "cols": "promo_name, lines, avg_qty_per_line",
+  "hint": "Join dim_promotion. The No Promotion row (key 0) is a real dimension row, so an inner join keeps it.",
+  "why": "The causal promotion dimension includes a No Promotion row instead of NULL keys, which makes lift analysis a plain GROUP BY.",
+  "sql": "SELECT pr.promo_name,\n       COUNT(*) AS lines,\n       ROUND(AVG(f.quantity), 2) AS avg_qty_per_line\nFROM fact_sales f\nJOIN dim_promotion pr ON pr.promotion_key = f.promotion_key\nGROUP BY pr.promo_name;",
+  "L": 4
+ },
+ {
+  "lv": "med",
+  "t": "Month-end inventory by category",
+  "q": "Using the daily inventory snapshot, show total quantity on hand at the end of February 2024 for each category.",
+  "cols": "category, month_end_on_hand",
+  "hint": "Do not sum every day. Filter to the last day of the month using dim_date.last_day_of_month and month_key 202402.",
+  "why": "Quantity on hand is semi-additive: sum across products and stores, never across time. Use period end or an average.",
+  "sql": "SELECT p.category, SUM(i.qty_on_hand) AS month_end_on_hand\nFROM fact_inventory i\nJOIN dim_date d    ON d.date_key    = i.date_key\nJOIN dim_product p ON p.product_key = i.product_key\nWHERE d.month_key = 202402 AND d.last_day_of_month = 1\nGROUP BY p.category;",
+  "L": 4
+ },
+ {
+  "lv": "hard",
+  "t": "Top 2 products per category",
+  "q": "Within each category, show the two products with the highest sales, with their rank.",
+  "cols": "category, product_name, sales, rnk",
+  "hint": "Aggregate to product level in a CTE, then RANK() OVER (PARTITION BY category ORDER BY sales DESC) and filter rnk <= 2.",
+  "why": "Dimensional models pair well with window functions: the star gives clean grain, the window ranks within a dimension attribute.",
+  "sql": "WITH t AS (\n  SELECT p.category, p.product_name,\n         SUM(f.extended_sales_amount) AS sales\n  FROM fact_sales f\n  JOIN dim_product p ON p.product_key = f.product_key\n  GROUP BY p.category, p.product_name\n), r AS (\n  SELECT *, RANK() OVER (PARTITION BY category ORDER BY sales DESC) AS rnk\n  FROM t\n)\nSELECT category, product_name, ROUND(sales, 2) AS sales, rnk\nFROM r\nWHERE rnk <= 2;",
+  "L": 5
+ },
+ {
+  "t": "Category share of sales",
+  "q": "Show each category's total sales and its share of overall sales as a percent with one decimal.",
+  "cols": "category, sales, pct_of_total",
+  "sql": "SELECT p.category,\n       ROUND(SUM(f.extended_sales_amount), 2) AS sales,\n       ROUND(100.0 * SUM(f.extended_sales_amount)\n             / SUM(SUM(f.extended_sales_amount)) OVER (), 1) AS pct_of_total\nFROM fact_sales f\nJOIN dim_product p ON p.product_key = f.product_key\nGROUP BY p.category;",
+  "hint": "SUM(SUM(x)) OVER () gives the grand total beside each group.",
+  "why": "An empty OVER () looks across all result rows, so percent of total needs no second query.",
+  "L": 5,
+  "lv": "hard"
+ },
+ {
+  "lv": "hard",
+  "t": "Average daily on-hand by product",
+  "q": "For March 2024, compute each product's average daily total on hand (sum across stores each day, then average across days).",
+  "cols": "product_name, avg_daily_on_hand",
+  "hint": "Two steps. First sum across stores per product and day in a CTE. Then AVG across the days, rounded to one decimal.",
+  "why": "Averaging across time is the correct treatment for a semi-additive fact, but only after summing across the additive dimensions.",
+  "sql": "WITH daily AS (\n  SELECT i.product_key, i.date_key, SUM(i.qty_on_hand) AS total\n  FROM fact_inventory i\n  JOIN dim_date d ON d.date_key = i.date_key\n  WHERE d.month_key = 202403\n  GROUP BY i.product_key, i.date_key\n)\nSELECT p.product_name, ROUND(AVG(daily.total), 1) AS avg_daily_on_hand\nFROM daily\nJOIN dim_product p ON p.product_key = daily.product_key\nGROUP BY p.product_name\nORDER BY p.product_name;",
+  "L": 5
+ },
+ {
+  "lv": "hard",
+  "t": "Running total within a month",
+  "q": "For February 2024 show each day's total sales and the running total for the month.",
+  "cols": "full_date, daily_sales, running_total",
+  "hint": "Aggregate daily sales in a CTE, then SUM(daily_sales) OVER (ORDER BY full_date).",
+  "why": "A date dimension plus window functions gives period-to-date measures at query time, so you do not store year-to-date facts.",
+  "sql": "WITH daily AS (\n  SELECT d.full_date, SUM(f.extended_sales_amount) AS daily_sales\n  FROM fact_sales f\n  JOIN dim_date d ON d.date_key = f.date_key\n  WHERE d.month_key = 202402\n  GROUP BY d.full_date\n)\nSELECT full_date,\n       ROUND(daily_sales, 2) AS daily_sales,\n       ROUND(SUM(daily_sales) OVER (ORDER BY full_date), 2) AS running_total\nFROM daily\nORDER BY full_date;",
+  "L": 5
+ },
+ {
+  "lv": "hard",
+  "t": "Promoted but did not sell",
+  "q": "fact_promo_coverage lists every product-store-day that was on promotion. For each product, count the coverage rows with no matching sale (same date, product, store and promotion).",
+  "cols": "product_name, unsold_store_days",
+  "hint": "NOT EXISTS against fact_sales, correlated on all four keys. Then group by product.",
+  "why": "Factless coverage tables record what could have happened. Comparing them with the activity fact answers \"what did not happen\".",
+  "sql": "SELECT p.product_name, COUNT(*) AS unsold_store_days\nFROM fact_promo_coverage c\nJOIN dim_product p ON p.product_key = c.product_key\nWHERE NOT EXISTS (\n  SELECT 1 FROM fact_sales f\n  WHERE f.date_key      = c.date_key\n    AND f.product_key   = c.product_key\n    AND f.store_key     = c.store_key\n    AND f.promotion_key = c.promotion_key)\nGROUP BY p.product_name\nORDER BY unsold_store_days DESC;",
+  "L": 5
+ },
+ {
+  "lv": "hard",
+  "t": "Which customers have history?",
+  "q": "List customers that have more than one version in dim_customer, with the version count and first effective date. Exclude UNKNOWN.",
+  "cols": "customer_id, versions, first_effective",
+  "hint": "GROUP BY customer_id with HAVING COUNT(*) > 1.",
+  "why": "A durable natural key ties together the Type 2 versions of one entity. Counting versions is the first integrity check.",
+  "sql": "SELECT customer_id, COUNT(*) AS versions,\n       MIN(effective_date) AS first_effective\nFROM dim_customer\nWHERE customer_id <> 'UNKNOWN'\nGROUP BY customer_id\nHAVING COUNT(*) > 1\nORDER BY customer_id;",
+  "L": 5
+ },
+ {
+  "lv": "hard",
+  "t": "Weighted vs impact charges (bridge table)",
+  "q": "Billing claims point to a diagnosis group. Using the bridge table, show for each diagnosis the weighted charges (charge x weighting_factor) and the impact charges (full charge of every claim touching it).",
+  "cols": "diagnosis_name, weighted_charges, impact_charges",
+  "hint": "fact_billing joins bridge_dx_group on dx_group_key, then dim_diagnosis on diagnosis_key. Summing weighted charges across all diagnoses equals total charges.",
+  "why": "Weights that sum to 1.0 per group prevent double counting. The unweighted impact view is also valid but must never be added up across diagnoses.",
+  "sql": "SELECT dx.diagnosis_name,\n       ROUND(SUM(f.charge_amount * b.weighting_factor), 2) AS weighted_charges,\n       ROUND(SUM(f.charge_amount), 2) AS impact_charges\nFROM fact_billing f\nJOIN bridge_dx_group b ON b.dx_group_key = f.dx_group_key\nJOIN dim_diagnosis dx  ON dx.diagnosis_key = b.diagnosis_key\nGROUP BY dx.diagnosis_name\nORDER BY dx.diagnosis_name;",
+  "L": 5
+ },
+ {
+  "lv": "hard",
+  "t": "Inventory turns (drill across)",
+  "q": "For February 2024, by category: units sold, average daily on-hand units (sum across stores per day, then average), and turns = units sold / average on-hand, rounded to 3 decimals.",
+  "cols": "category, units_sold, avg_on_hand, turns",
+  "hint": "Build one CTE per fact table at the same grain (category), then join the two results on category. Do not join the facts to each other.",
+  "why": "Drilling across: one query per fact table grouped on a conformed attribute (category), merged on the row headers. Joining facts directly would fan out and double count.",
+  "sql": "WITH s AS (\n  SELECT p.category, SUM(f.quantity) AS units_sold\n  FROM fact_sales f\n  JOIN dim_date d    ON d.date_key    = f.date_key\n  JOIN dim_product p ON p.product_key = f.product_key\n  WHERE d.month_key = 202402\n  GROUP BY p.category\n), daily AS (\n  SELECT p.category, i.date_key, SUM(i.qty_on_hand) AS total\n  FROM fact_inventory i\n  JOIN dim_date d    ON d.date_key    = i.date_key\n  JOIN dim_product p ON p.product_key = i.product_key\n  WHERE d.month_key = 202402\n  GROUP BY p.category, i.date_key\n), a AS (\n  SELECT category, AVG(total) AS avg_on_hand FROM daily GROUP BY category\n)\nSELECT s.category, s.units_sold,\n       ROUND(a.avg_on_hand, 1) AS avg_on_hand,\n       ROUND(s.units_sold * 1.0 / a.avg_on_hand, 3) AS turns\nFROM s JOIN a ON a.category = s.category;",
+  "L": 6
+ },
+ {
+  "lv": "hard",
+  "t": "Sales by city as it was (SCD Type 2)",
+  "q": "Total sales by the customer's city as of each sale, ignoring the UNKNOWN customer row.",
+  "cols": "city, sales",
+  "hint": "The fact table stores the surrogate key of the customer version in effect at sale time. A plain join on customer_key is already \"as-was\".",
+  "why": "Type 2 preserves history: facts keep the surrogate key of the version that existed when they happened.",
+  "sql": "SELECT c.city, ROUND(SUM(f.extended_sales_amount), 2) AS sales\nFROM fact_sales f\nJOIN dim_customer c ON c.customer_key = f.customer_key\nWHERE c.customer_id <> 'UNKNOWN'\nGROUP BY c.city;",
+  "L": 6
+ },
+ {
+  "lv": "hard",
+  "t": "Sales by current city (as-is)",
+  "q": "Re-state the same sales by the customer's CURRENT city (the row with current_flag = 'Y'), ignoring UNKNOWN.",
+  "cols": "city, sales",
+  "hint": "Join the fact to its dimension version, then join dim_customer again on customer_id restricted to current_flag = 'Y'.",
+  "why": "This is the Type 7 idea: the durable key lets you view the same facts through the current-only dimension as well as the historical one.",
+  "sql": "SELECT cur.city, ROUND(SUM(f.extended_sales_amount), 2) AS sales\nFROM fact_sales f\nJOIN dim_customer h   ON h.customer_key = f.customer_key\nJOIN dim_customer cur ON cur.customer_id = h.customer_id\n                     AND cur.current_flag = 'Y'\nWHERE h.customer_id <> 'UNKNOWN'\nGROUP BY cur.city;",
+  "L": 6
+ },
+ {
+  "lv": "hard",
+  "t": "Detect SCD changes from staging",
+  "q": "stg_customer is tonight's source feed. Return each customer_id that is either NEW (no current row) or CHANGED (city or segment differs from the current row), with the label.",
+  "cols": "customer_id, change_type",
+  "hint": "LEFT JOIN staging to the current dimension rows (current_flag = 'Y'). Missing match means NEW; different city or segment means CHANGED.",
+  "why": "Change detection is the first half of the SCD Type 2 load. The second half expires the old row and inserts a new version.",
+  "sql": "SELECT s.customer_id,\n       CASE WHEN c.customer_id IS NULL THEN 'NEW' ELSE 'CHANGED' END AS change_type\nFROM stg_customer s\nLEFT JOIN dim_customer c\n  ON c.customer_id = s.customer_id AND c.current_flag = 'Y'\nWHERE c.customer_id IS NULL\n   OR c.city <> s.city\n   OR c.segment <> s.segment\nORDER BY s.customer_id;",
+  "L": 6
+ },
+ {
+  "lv": "hard",
+  "t": "Surrogate key pipeline for late sales",
+  "q": "stg_sales_late has sales arriving after the fact. For each row return sale_date, customer_id and the customer_key in effect on the sale date. If the customer is not found, use 0 (the Unknown member).",
+  "cols": "sale_date, customer_id, customer_key",
+  "hint": "LEFT JOIN dim_customer on customer_id AND sale_date BETWEEN effective_date AND expiration_date. Wrap the key in COALESCE(..., 0).",
+  "why": "The surrogate key pipeline uses a date-effective lookup so late-arriving facts get the dimension version that was true at the time, and misses land on the Unknown row.",
+  "sql": "SELECT s.sale_date, s.customer_id,\n       COALESCE(c.customer_key, 0) AS customer_key\nFROM stg_sales_late s\nLEFT JOIN dim_customer c\n  ON c.customer_id = s.customer_id\n AND s.sale_date BETWEEN c.effective_date AND c.expiration_date;",
+  "L": 6
+ },
+ {
+  "lv": "hard",
+  "t": "Order-to-ship lag (accumulating snapshot)",
+  "q": "For orders that have shipped, by order month_key, show the number of shipped orders and the average days from order date to ship date, rounded to one decimal.",
+  "cols": "order_month, shipped_orders, avg_order_to_ship_days",
+  "hint": "Join dim_date twice (once for order_date_key, once for ship_date_key). Use julianday() on full_date. Inner joining the ship date drops unshipped orders.",
+  "why": "Role-playing dimensions: one date dimension used as order date and ship date. Lag facts come from the milestone columns of an accumulating snapshot.",
+  "sql": "SELECT od.month_key AS order_month,\n       COUNT(*) AS shipped_orders,\n       ROUND(AVG(julianday(sd.full_date) - julianday(od.full_date)), 1)\n         AS avg_order_to_ship_days\nFROM fact_order_pipeline o\nJOIN dim_date od ON od.date_key = o.order_date_key\nJOIN dim_date sd ON sd.date_key = o.ship_date_key\nGROUP BY od.month_key\nORDER BY od.month_key;",
+  "L": 6
+ },
+ {
+  "lv": "hard",
+  "t": "Stuck orders",
+  "q": "As of 2024-03-31, find approved orders that have not shipped and have been waiting more than 5 days since approval. Return order_number, approved_on and days_waiting (integer).",
+  "cols": "order_number, approved_on, days_waiting",
+  "hint": "ship_date_key IS NULL and approved_date_key IS NOT NULL. Days waiting = julianday('2024-03-31') - julianday(approved date).",
+  "why": "Accumulating snapshots answer \"where is each item in the pipeline\". NULL milestone keys (or a \"not yet\" date row) mark steps that have not happened.",
+  "sql": "SELECT o.order_number, ad.full_date AS approved_on,\n       CAST(julianday('2024-03-31') - julianday(ad.full_date) AS INTEGER) AS days_waiting\nFROM fact_order_pipeline o\nJOIN dim_date ad ON ad.date_key = o.approved_date_key\nWHERE o.ship_date_key IS NULL\n  AND julianday('2024-03-31') - julianday(ad.full_date) > 5\nORDER BY days_waiting DESC, o.order_number;",
+  "L": 6
+ }
 ];
 
 /* ---------------- data ---------------- */
@@ -694,7 +824,7 @@ function selectEx(i){
     $('#check').disabled=true;$('#hint').disabled=true;$('#solution').disabled=true;
   } else {
     const e=EX[i-1];
-    t.innerHTML='<span class="pill '+e.lv+'">'+e.lv+'</span> <span class="small">Exercise '+i+' of '+EX.length+'</span><h2>'+esc(e.t)+'</h2><p style="margin:0">'+esc(e.q)+'</p><div class="expect">Expected columns: <code>'+esc(e.cols)+'</code></div>';
+    t.innerHTML='<span class="pill '+e.lv+'">Level '+e.L+' \u00b7 '+esc(LEVELS[e.L-1].name.split(':')[0])+'</span> <span class="small">Question '+i+' of '+EX.length+'</span><h2>'+esc(e.t)+'</h2><p style="margin:0">'+esc(e.q)+'</p><div class="expect">Expected columns: <code>'+esc(e.cols)+'</code></div>';
     $('#check').disabled=false;$('#hint').disabled=false;$('#solution').disabled=false;
   }
   $('#sql').value=drafts[i]!==undefined?drafts[i]:(i===0?'SELECT * FROM '+CFG.sandbox+';':'');
@@ -703,8 +833,12 @@ function selectEx(i){
   highlight();
 }
 function drawPicker(){
-  let h='<button class="chip" data-i="0" type="button" aria-current="'+(cur===0)+'" title="Sandbox">0</button>';
-  EX.forEach((e,k)=>{const i=k+1;h+='<button class="chip '+e.lv+(solved[i]?' done':'')+'" data-i="'+i+'" type="button" aria-current="'+(cur===i)+'" title="'+esc(e.t)+'">'+i+'</button>'});
+  let h='<div class="lvg"><div class="lvl"><b>Sandbox</b>Free play</div><div class="chips"><button class="chip" data-i="0" type="button" aria-current="'+(cur===0)+'" title="Sandbox">0</button></div></div>';
+  LEVELS.forEach(L=>{
+    h+='<div class="lvg"><div class="lvl"><b>Level '+L.n+'</b>'+esc(L.name)+'</div><div class="chips">';
+    EX.forEach((e,k)=>{if(e.L!==L.n)return;const i=k+1;h+='<button class="chip '+e.lv+(solved[i]?' done':'')+'" data-i="'+i+'" type="button" aria-current="'+(cur===i)+'" title="'+esc(e.t)+'">'+i+'</button>'});
+    h+='</div></div>';
+  });
   $('#picker').innerHTML=h;
   $$('#picker .chip').forEach(c=>c.addEventListener('click',()=>selectEx(+c.dataset.i)));
   const n=Object.values(solved).filter(Boolean).length;
@@ -721,7 +855,7 @@ function doCheck(){
   const r=doRun();if(!r)return;
   if(!r.res){verdict('no','Your statement did not return rows. Use a SELECT.');return}
   const e=EX[cur-1];let exp;
-  try{exp=db.exec(e.sql)[0]}catch(err){verdict('no','Internal checker error: '+esc(err.message));return}
+  try{exp=db.exec(e.sql)[0]||{columns:[],values:[]}}catch(err){verdict('no','Internal checker error: '+esc(err.message));return}
   const a=r.res.values,b=exp.values;
   if(r.res.columns.length!==exp.columns.length){verdict('no','Not yet. Expected '+exp.columns.length+' columns ('+esc(e.cols)+'), you returned '+r.res.columns.length+'.');return}
   if(a.length!==b.length){verdict('no','Not yet. Your query returned '+a.length+' rows; the expected result has '+b.length+'. Check your joins and filters.');return}

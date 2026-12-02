@@ -48,13 +48,17 @@ header.top{display:flex;justify-content:space-between;align-items:center;gap:14p
 .pill.fact{background:var(--fact-bg);color:var(--fact)} .pill.dim{background:var(--dim-bg);color:var(--dim)}
 .small{font-size:.78rem;color:var(--muted)}
 /* picker strip */
-.strip{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-bottom:12px;padding:10px 12px}
-.picker{display:flex;gap:5px;flex-wrap:wrap;flex:1;min-width:0}
-.chip{position:relative;border:1px solid var(--line);background:var(--surface);border-radius:8px;width:38px;height:36px;font-family:var(--f-mono);font-size:.78rem;font-weight:500;padding:0}
+.strip{display:flex;flex-direction:column;gap:10px;margin-bottom:12px;padding:12px}
+.picker{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px 18px;flex:1;min-width:0}
+.lvg{display:flex;flex-direction:column;gap:5px;min-width:0}
+.lvl{font-size:.72rem;color:var(--muted);line-height:1.25}
+.lvl b{display:block;color:var(--fg);font-family:var(--f-head);font-size:.78rem}
+.chips{display:flex;gap:5px;flex-wrap:wrap}
+.chip{position:relative;border:1px solid var(--line);background:var(--surface);border-radius:8px;width:38px;height:34px;font-family:var(--f-mono);font-size:.78rem;font-weight:500;padding:0}
 .chip[aria-current="true"]{background:var(--accent-bg);border-color:var(--accent);color:var(--accent)}
 .chip.done::after{content:"";position:absolute;top:3px;right:3px;width:6px;height:6px;border-radius:50%;background:var(--good)}
 .chip.easy:not([aria-current="true"]){border-bottom:3px solid var(--good)} .chip.med:not([aria-current="true"]){border-bottom:3px solid var(--fact)} .chip.hard:not([aria-current="true"]){border-bottom:3px solid var(--bad)}
-.prog{display:flex;align-items:center;gap:8px;min-width:150px}
+.prog{display:flex;align-items:center;gap:8px;order:-1}
 .meter{height:6px;border-radius:99px;background:var(--surface2);overflow:hidden;flex:1;min-width:70px}
 .meter span{display:block;height:100%;background:var(--good);width:0;transition:width .3s}
 /* seg toggle (mobile) */
@@ -125,13 +129,12 @@ details.notes ul{margin:0;padding:0 14px 12px 32px;font-size:.82rem;color:var(--
   .seg{display:flex}
   body[data-view="query"] .model{display:none}
   body[data-view="model"] .rightcol{display:none}
-  .prog{min-width:100%}
 }
 @media(max-width:600px){
   h1{font-size:1.3rem}
   textarea#sql{min-height:200px;font-size:.8rem}
   .row .btn{flex:1 1 auto}
-  .chip{width:calc((100% - 5*5px)/6);min-width:38px}
+  .chip{width:40px}
 }
 @media(prefers-reduced-motion:reduce){.meter span{transition:none}}
 </style>
@@ -141,7 +144,7 @@ details.notes ul{margin:0;padding:0 14px 12px 32px;font-size:.82rem;color:var(--
     <div>
       <div class="kicker">Kimball dimensional modeling for banking</div>
       <h1>Bank Warehouse SQL Lab</h1>
-      <p class="lead">Twenty exercises on a fictional community bank: deposits, transactions, loans, joint accounts, customer history, compliance checks and loan origination. Data model on the left, query on the right. Runs in your browser on SQLite; nothing is sent anywhere.</p>
+      <p class="lead">45 questions in six levels, from SELECT basics to warehouse engineering, on a fictional community bank: deposits, transactions, loans, joint accounts, customer history, compliance checks and loan origination. Data model on the left, query on the right. Runs in your browser on SQLite; nothing is sent anywhere.</p>
     </div>
     <div class="row"><button class="btn" id="resetDb" type="button">Reset database</button><button class="btn" id="themeBtn" type="button">Toggle theme</button></div>
   </header>
@@ -204,286 +207,462 @@ details.notes ul{margin:0;padding:0 14px 12px 32px;font-size:.82rem;color:var(--
 <script>
 const $=(s,r=document)=>r.querySelector(s), $$=(s,r=document)=>[...r.querySelectorAll(s)];
 const esc=s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
-const PREFIX='banklab:';
+const PREFIX='banklab2:';
 const store={get(k,d){try{const v=localStorage.getItem(PREFIX+k);return v?JSON.parse(v):d}catch(e){return d}},set(k,v){try{localStorage.setItem(PREFIX+k,JSON.stringify(v))}catch(e){}}};
 
-/* ---------------- exercises ---------------- */
+/* ---------------- exercises (graded: basics to advanced) ---------------- */
+const LEVELS=[{"n":1,"name":"Basics: SELECT, WHERE, ORDER BY","lv":"easy"},{"n":2,"name":"Aggregation: GROUP BY, HAVING, CASE","lv":"easy"},{"n":3,"name":"Joins: inner, left, anti","lv":"med"},{"n":4,"name":"Star schema reporting","lv":"med"},{"n":5,"name":"Analytics: windows and CTEs","lv":"hard"},{"n":6,"name":"Warehouse engineering: history, loads, controls","lv":"hard"}];
 const EX=[
-{lv:'easy',t:'Month-end deposit balances by product type',
- q:'Using the daily balance snapshot, show total ending balance on March 31, 2024 for each deposit product type.',
- cols:'product_type, month_end_balance',
- hint:'Do not add up every day. Filter dim_date to the last day of March (month_key 202403 and last_day_of_month = 1). Join balance to dim_account, then dim_product.',
- why:'Account balances are semi-additive: sum across accounts and products, but never across time. Use period end (or an average).',
- sql:`SELECT p.product_type, ROUND(SUM(b.ending_balance), 2) AS month_end_balance
-FROM fact_account_balance b
-JOIN dim_date d    ON d.date_key    = b.date_key
-JOIN dim_account a ON a.account_key = b.account_key
-JOIN dim_product p ON p.product_key = a.product_key
-WHERE d.month_key = 202403 AND d.last_day_of_month = 1
-GROUP BY p.product_type;`},
-{lv:'easy',t:'Transaction summary by type',
- q:'For the whole quarter, show each transaction type with its count, total amount and average amount (use the positive amount column).',
- cols:'txn_type, txns, total_amount, avg_amount',
- hint:'Join fact_account_txn to dim_txn_type and GROUP BY txn_type.',
- why:'A transaction fact table at atomic grain: one row per posted transaction. The transaction type dimension supplies the business label and direction.',
- sql:`SELECT tt.txn_type,
-       COUNT(*) AS txns,
-       ROUND(SUM(t.amount), 2) AS total_amount,
-       ROUND(AVG(t.amount), 2) AS avg_amount
-FROM fact_account_txn t
-JOIN dim_txn_type tt ON tt.txn_type_key = t.txn_type_key
-GROUP BY tt.txn_type;`},
-{lv:'easy',t:'Fee income by branch',
- q:'Total fee income by branch. Fees are transactions whose type is Fee; the branch comes from the account.',
- cols:'branch_name, fee_income',
- hint:'fact_account_txn has no branch key. Reach it through dim_account.branch_key.',
- why:'Dimension attributes can reach a fact through another dimension when the relationship is stable. (A more common design copies branch_key onto the fact at load time.)',
- sql:`SELECT br.branch_name, ROUND(SUM(t.amount), 2) AS fee_income
-FROM fact_account_txn t
-JOIN dim_txn_type tt ON tt.txn_type_key = t.txn_type_key
-JOIN dim_account a   ON a.account_key   = t.account_key
-JOIN dim_branch br   ON br.branch_key   = a.branch_key
-WHERE tt.txn_type = 'Fee'
-GROUP BY br.branch_name;`},
-{lv:'easy',t:'Net flow by month',
- q:'Show net flow (sum of signed_amount) for each month, with the month name, in calendar order.',
- cols:'month_name, net_flow',
- hint:'signed_amount is negative for money leaving the account. Group by month_key and month_name.',
- why:'Signed amounts make flows additive across all transaction types, so a single SUM gives net movement.',
- sql:`SELECT d.month_name, ROUND(SUM(t.signed_amount), 2) AS net_flow
-FROM fact_account_txn t
-JOIN dim_date d ON d.date_key = t.date_key
-GROUP BY d.month_key, d.month_name
-ORDER BY d.month_key;`},
-{lv:'easy',t:'Accounts per branch and product family',
- q:'Count open accounts for each branch and product family (Deposit, Loan, Card).',
- cols:'branch_name, product_family, accounts',
- hint:'This is dimension data only. Join dim_account to dim_branch and dim_product and filter status = \'Open\'.',
- why:'Not every question needs a fact table. Account is a dimension in this model, and counting its rows by attributes is fine.',
- sql:`SELECT br.branch_name, p.product_family, COUNT(*) AS accounts
-FROM dim_account a
-JOIN dim_branch br ON br.branch_key  = a.branch_key
-JOIN dim_product p ON p.product_key  = a.product_key
-WHERE a.status = 'Open'
-GROUP BY br.branch_name, p.product_family;`},
-{lv:'med',t:'Average daily balance (ADB) for February',
- q:'For each deposit account, compute the average daily balance across February 2024.',
- cols:'account_number, avg_daily_balance',
- hint:'AVG over the daily snapshot rows where month_key = 202402, grouped by account.',
- why:'Averaging across time is the correct treatment of a semi-additive balance. Banks use average daily balance for fees, interest and profitability.',
- sql:`SELECT a.account_number, ROUND(AVG(b.ending_balance), 2) AS avg_daily_balance
-FROM fact_account_balance b
-JOIN dim_date d    ON d.date_key    = b.date_key
-JOIN dim_account a ON a.account_key = b.account_key
-WHERE d.month_key = 202402
-GROUP BY a.account_number
-ORDER BY a.account_number;`},
-{lv:'med',t:'Dormant deposit accounts',
- q:'Find deposit accounts with no transaction on or after 2024-03-01 (or no transactions at all). Return the account number and its last transaction date.',
- cols:'account_number, last_txn_date',
- hint:'LEFT JOIN accounts to transactions and dim_date, group by account, and filter with HAVING on MAX(full_date). Restrict to product_family = \'Deposit\'.',
- why:'Dormancy needs the latest event per entity. This is a classic use of a transaction fact table, and a place where NULL handling in outer joins matters.',
- sql:`SELECT a.account_number, MAX(d.full_date) AS last_txn_date
-FROM dim_account a
-JOIN dim_product p ON p.product_key = a.product_key AND p.product_family = 'Deposit'
-LEFT JOIN fact_account_txn t ON t.account_key = a.account_key
-LEFT JOIN dim_date d         ON d.date_key    = t.date_key
-GROUP BY a.account_number
-HAVING MAX(d.full_date) IS NULL OR MAX(d.full_date) < '2024-03-01'
-ORDER BY a.account_number;`},
-{lv:'med',t:'Large cash transactions',
- q:'List every cash deposit or cash withdrawal of $10,000 or more: txn_id, date, account number, type and amount.',
- cols:'txn_id, txn_date, account_number, txn_type, amount',
- hint:'Filter dim_txn_type to Cash Deposit and Cash Withdrawal and amount >= 10000.',
- why:'Compliance reporting runs off the atomic transaction grain. Large currency transactions are a standard regulatory report, so nothing can be pre-aggregated away.',
- sql:`SELECT t.txn_id, d.full_date AS txn_date, a.account_number,
-       tt.txn_type, ROUND(t.amount, 2) AS amount
-FROM fact_account_txn t
-JOIN dim_txn_type tt ON tt.txn_type_key = t.txn_type_key
-JOIN dim_date d      ON d.date_key      = t.date_key
-JOIN dim_account a   ON a.account_key   = t.account_key
-WHERE tt.txn_type IN ('Cash Deposit', 'Cash Withdrawal')
-  AND t.amount >= 10000
-ORDER BY t.txn_id;`},
-{lv:'med',t:'Customer balances with joint accounts (bridge)',
- q:'On March 31, 2024, report each customer\'s weighted deposit balance using bridge_account_customer (balance x weighting_factor). Show the customer\'s current name.',
- cols:'customer_name, weighted_balance',
- hint:'Join the March 31 balance rows to the bridge on account_key, then to dim_customer on customer_id with current_flag = \'Y\'. Sum balance * weighting_factor per customer.',
- why:'Joint accounts are a many-to-many relationship. Weighting factors that sum to 1.0 per account make customer-level totals add up to the true bank total instead of double counting.',
- sql:`SELECT c.name AS customer_name,
-       ROUND(SUM(b.ending_balance * br.weighting_factor), 2) AS weighted_balance
-FROM fact_account_balance b
-JOIN bridge_account_customer br ON br.account_key = b.account_key
-JOIN dim_customer c ON c.customer_id = br.customer_id AND c.current_flag = 'Y'
-WHERE b.date_key = 20240331
-GROUP BY c.name
-ORDER BY weighted_balance DESC;`},
-{lv:'med',t:'Top 2 accounts per product type',
- q:'For March 31, 2024, show the two largest deposit accounts within each product type with their rank.',
- cols:'product_type, account_number, balance, rnk',
- hint:'Compute balances in a CTE, then RANK() OVER (PARTITION BY product_type ORDER BY balance DESC), and keep rnk <= 2.',
- why:'A window function ranks within a dimension attribute while the star keeps the grain clean.',
- sql:`WITH t AS (
-  SELECT p.product_type, a.account_number, b.ending_balance AS balance
-  FROM fact_account_balance b
-  JOIN dim_account a ON a.account_key = b.account_key
-  JOIN dim_product p ON p.product_key = a.product_key
-  WHERE b.date_key = 20240331
-), r AS (
-  SELECT *, RANK() OVER (PARTITION BY product_type ORDER BY balance DESC) AS rnk
-  FROM t
-)
-SELECT product_type, account_number, ROUND(balance, 2) AS balance, rnk
-FROM r
-WHERE rnk <= 2;`},
-{lv:'med',t:'Loan delinquency buckets',
- q:'At March 31, 2024, bucket the loan portfolio by days past due: Current (0), 1-29, 30-59, 60-89, 90+. Return the loan count and outstanding principal per bucket.',
- cols:'bucket, loans, outstanding_principal',
- hint:'CASE WHEN on days_past_due in fact_loan_snapshot, filtered to date_key 20240331. Group by the CASE expression.',
- why:'A periodic snapshot fact table of the loan book. Delinquency buckets are a dynamic value band and could live in a lookup table instead of a CASE.',
- sql:`SELECT CASE WHEN days_past_due = 0  THEN 'Current'
-            WHEN days_past_due < 30  THEN '1-29'
-            WHEN days_past_due < 60  THEN '30-59'
-            WHEN days_past_due < 90  THEN '60-89'
-            ELSE '90+' END AS bucket,
-       COUNT(*) AS loans,
-       ROUND(SUM(outstanding_principal), 2) AS outstanding_principal
-FROM fact_loan_snapshot
-WHERE date_key = 20240331
-GROUP BY bucket;`},
-{lv:'med',t:'Transaction volume by segment as it was (SCD Type 2)',
- q:'Total transaction amount by customer segment, using the segment in effect when each transaction happened. Ignore the UNKNOWN customer.',
- cols:'segment, total_amount',
- hint:'fact_account_txn.customer_key already points at the customer version in effect on the transaction date, so a plain join to dim_customer gives the as-was segment.',
- why:'Type 2 keeps history: transactions keep the surrogate key of the segment the customer belonged to at the time.',
- sql:`SELECT c.segment, ROUND(SUM(t.amount), 2) AS total_amount
-FROM fact_account_txn t
-JOIN dim_customer c ON c.customer_key = t.customer_key
-WHERE c.customer_id <> 'UNKNOWN'
-GROUP BY c.segment;`},
-{lv:'hard',t:'Transaction volume by current segment (as-is)',
- q:'Re-state the same totals by each customer\'s CURRENT segment (current_flag = \'Y\'), ignoring UNKNOWN.',
- cols:'segment, total_amount',
- hint:'Join the fact to its dimension version, then join dim_customer again on customer_id restricted to current_flag = \'Y\'.',
- why:'Type 7 idea: the durable customer_id lets the same facts be viewed through the current-only dimension. Useful when a customer who became Private Banking should have all history reported under that segment.',
- sql:`SELECT cur.segment, ROUND(SUM(t.amount), 2) AS total_amount
-FROM fact_account_txn t
-JOIN dim_customer h   ON h.customer_key = t.customer_key
-JOIN dim_customer cur ON cur.customer_id = h.customer_id
-                     AND cur.current_flag = 'Y'
-WHERE h.customer_id <> 'UNKNOWN'
-GROUP BY cur.segment;`},
-{lv:'hard',t:'Detect customer changes from staging',
- q:'stg_customer is tonight\'s feed from the core system. Return each customer_id that is NEW (no current row) or CHANGED (city, segment or risk_rating differs from the current row), with the label.',
- cols:'customer_id, change_type',
- hint:'LEFT JOIN staging to current dimension rows. Missing match is NEW. Compare the three attributes for CHANGED.',
- why:'First half of an SCD Type 2 load. Risk rating changes matter for compliance, so tracking them with history is usually required.',
- sql:`SELECT s.customer_id,
-       CASE WHEN c.customer_id IS NULL THEN 'NEW' ELSE 'CHANGED' END AS change_type
-FROM stg_customer s
-LEFT JOIN dim_customer c
-  ON c.customer_id = s.customer_id AND c.current_flag = 'Y'
-WHERE c.customer_id IS NULL
-   OR c.city <> s.city
-   OR c.segment <> s.segment
-   OR c.risk_rating <> s.risk_rating
-ORDER BY s.customer_id;`},
-{lv:'hard',t:'Surrogate key pipeline for late transactions',
- q:'stg_txn_late has transactions that arrived after the fact. For each row return txn_date, customer_id and the customer_key in effect on the transaction date. Use 0 (Unknown) when no match exists.',
- cols:'txn_date, customer_id, customer_key',
- hint:'LEFT JOIN dim_customer on customer_id AND txn_date BETWEEN effective_date AND expiration_date, then COALESCE(key, 0).',
- why:'Late-arriving facts must get the dimension version that was valid at the time. Misses land on the Unknown member so referential integrity holds.',
- sql:`SELECT s.txn_date, s.customer_id,
-       COALESCE(c.customer_key, 0) AS customer_key
-FROM stg_txn_late s
-LEFT JOIN dim_customer c
-  ON c.customer_id = s.customer_id
- AND s.txn_date BETWEEN c.effective_date AND c.expiration_date;`},
-{lv:'hard',t:'Possible structuring pattern',
- q:'Flag accounts that have at least two cash deposits between $9,000 and $9,999.99 made within 3 days of each other. Return the account number and how many of its deposits are part of such a pair.',
- cols:'account_number, flagged_deposits',
- hint:'Build a CTE of qualifying cash deposits, self-join it on the same account with a different txn_id and ABS(julianday difference) <= 3, then COUNT(DISTINCT txn_id) per account.',
- why:'AML monitoring depends on atomic, timestamped transactions. This is a self-join over the transaction fact, a common shape for pattern detection before it is moved to a dedicated engine.',
- sql:`WITH c AS (
-  SELECT t.txn_id, t.account_key, d.full_date, t.amount
-  FROM fact_account_txn t
-  JOIN dim_txn_type tt ON tt.txn_type_key = t.txn_type_key
-  JOIN dim_date d      ON d.date_key      = t.date_key
-  WHERE tt.txn_type = 'Cash Deposit'
-    AND t.amount BETWEEN 9000 AND 9999.99
-)
-SELECT a.account_number, COUNT(DISTINCT c1.txn_id) AS flagged_deposits
-FROM c c1
-JOIN c c2 ON c1.account_key = c2.account_key
-         AND c1.txn_id <> c2.txn_id
-         AND ABS(julianday(c1.full_date) - julianday(c2.full_date)) <= 3
-JOIN dim_account a ON a.account_key = c1.account_key
-GROUP BY a.account_number
-ORDER BY a.account_number;`},
-{lv:'hard',t:'Application to funding lag (accumulating snapshot)',
- q:'For loan applications that were funded, by application month_key, show the count and the average days from application date to funded date (one decimal).',
- cols:'app_month, funded_loans, avg_days_to_fund',
- hint:'Join dim_date twice, once on app_date_key and once on funded_date_key. julianday() gives day differences. Inner join drops unfunded applications.',
- why:'Loan origination is an accumulating snapshot: one row per application, milestone dates filled in as each step completes, role-playing date dimension, lag measures.',
- sql:`SELECT ad.month_key AS app_month,
-       COUNT(*) AS funded_loans,
-       ROUND(AVG(julianday(fd.full_date) - julianday(ad.full_date)), 1) AS avg_days_to_fund
-FROM fact_loan_application l
-JOIN dim_date ad ON ad.date_key = l.app_date_key
-JOIN dim_date fd ON fd.date_key = l.funded_date_key
-GROUP BY ad.month_key
-ORDER BY ad.month_key;`},
-{lv:'hard',t:'Applications stuck in underwriting',
- q:'As of 2024-03-31, list applications that entered underwriting, have no decision yet, and have been in underwriting more than 7 days. Return application_id, underwriting_start and days_waiting (integer).',
- cols:'application_id, underwriting_start, days_waiting',
- hint:'underwriting_date_key IS NOT NULL and decision_date_key IS NULL. Days waiting = julianday(\'2024-03-31\') - julianday(underwriting date).',
- why:'Pipeline analysis: NULL milestones show which step an item is waiting on. Operations teams use this to find bottlenecks.',
- sql:`SELECT l.application_id, ud.full_date AS underwriting_start,
-       CAST(julianday('2024-03-31') - julianday(ud.full_date) AS INTEGER) AS days_waiting
-FROM fact_loan_application l
-JOIN dim_date ud ON ud.date_key = l.underwriting_date_key
-WHERE l.decision_date_key IS NULL
-  AND julianday('2024-03-31') - julianday(ud.full_date) > 7
-ORDER BY days_waiting DESC, l.application_id;`},
-{lv:'hard',t:'Balance reconciliation',
- q:'Reconcile the March 31 balance snapshot with opening_balance + the sum of signed_amount for each deposit account. Return only accounts that differ by more than half a cent: account_number, snapshot_balance, computed_balance, difference.',
- cols:'account_number, snapshot_balance, computed_balance, difference',
- hint:'Aggregate signed_amount per account in a derived table (LEFT JOIN so accounts with no transactions still reconcile), then compare to the 20240331 balance row.',
- why:'Reconciling a snapshot against transaction detail is a core data-quality control in banking warehouses. It is also the audit-trail argument for keeping atomic transactions.',
- sql:`SELECT a.account_number,
-       ROUND(b.ending_balance, 2) AS snapshot_balance,
-       ROUND(a.opening_balance + COALESCE(t.net, 0), 2) AS computed_balance,
-       ROUND(b.ending_balance - (a.opening_balance + COALESCE(t.net, 0)), 2) AS difference
-FROM fact_account_balance b
-JOIN dim_account a ON a.account_key = b.account_key
-LEFT JOIN (SELECT account_key, SUM(signed_amount) AS net
-           FROM fact_account_txn GROUP BY account_key) t
-       ON t.account_key = a.account_key
-WHERE b.date_key = 20240331
-  AND ABS(b.ending_balance - (a.opening_balance + COALESCE(t.net, 0))) > 0.005
-ORDER BY a.account_number;`},
-{lv:'hard',t:'Month-over-month deposit growth',
- q:'Using month-end balances, show for each product type and month (Feb and Mar) the balance and month-over-month percent change vs the previous month-end, one decimal.',
- cols:'month_key, product_type, balance, mom_pct',
- hint:'Aggregate month-end balances per month and product type in a CTE, then LAG(balance) OVER (PARTITION BY product_type ORDER BY month_key). Drop rows with no previous month.',
- why:'Month-end snapshots plus LAG give period-over-period growth at query time, with no stored derived measure.',
- sql:`WITH m AS (
-  SELECT d.month_key, p.product_type, SUM(b.ending_balance) AS bal
-  FROM fact_account_balance b
-  JOIN dim_date d    ON d.date_key    = b.date_key
-  JOIN dim_account a ON a.account_key = b.account_key
-  JOIN dim_product p ON p.product_key = a.product_key
-  WHERE d.last_day_of_month = 1
-  GROUP BY d.month_key, p.product_type
-), l AS (
-  SELECT *, LAG(bal) OVER (PARTITION BY product_type ORDER BY month_key) AS prev_bal
-  FROM m
-)
-SELECT month_key, product_type, ROUND(bal, 2) AS balance,
-       ROUND(100.0 * (bal - prev_bal) / prev_bal, 1) AS mom_pct
-FROM l
-WHERE prev_bal IS NOT NULL
-ORDER BY product_type, month_key;`}
+ {
+  "t": "List the branches",
+  "q": "List every branch with its city and state, ordered by branch name.",
+  "cols": "branch_name, city, state",
+  "sql": "SELECT branch_name, city, state\nFROM dim_branch\nORDER BY branch_name;",
+  "hint": "SELECT the three columns FROM dim_branch, then ORDER BY branch_name.",
+  "why": "Every query starts with SELECT ... FROM. A dimension is simply a table of descriptive rows.",
+  "L": 1,
+  "lv": "easy"
+ },
+ {
+  "t": "Large opening balances",
+  "q": "Show accounts whose opening_balance is above 30,000: account number and opening balance, largest first.",
+  "cols": "account_number, opening_balance",
+  "sql": "SELECT account_number, ROUND(opening_balance, 2) AS opening_balance\nFROM dim_account\nWHERE opening_balance > 30000\nORDER BY opening_balance DESC;",
+  "hint": "Filter with WHERE opening_balance > 30000, then ORDER BY opening_balance DESC.",
+  "why": "WHERE filters rows before anything else happens. ORDER BY ... DESC sorts largest first.",
+  "L": 1,
+  "lv": "easy"
+ },
+ {
+  "t": "Where customers live",
+  "q": "List the distinct cities of current customers (current_flag = 'Y'), alphabetically. Leave out the UNKNOWN placeholder customer.",
+  "cols": "city",
+  "sql": "SELECT DISTINCT city\nFROM dim_customer\nWHERE current_flag = 'Y' AND customer_id <> 'UNKNOWN'\nORDER BY city;",
+  "hint": "Use SELECT DISTINCT. Filter on current_flag and exclude customer_id UNKNOWN.",
+  "why": "A Type 2 dimension keeps several rows per customer. current_flag = 'Y' picks the one row that is true today.",
+  "L": 1,
+  "lv": "easy"
+ },
+ {
+  "t": "Checking and savings products",
+  "q": "List products whose product_type is Checking or Savings, with their type, ordered by product name.",
+  "cols": "product_name, product_type",
+  "sql": "SELECT product_name, product_type\nFROM dim_product\nWHERE product_type IN ('Checking', 'Savings')\nORDER BY product_name;",
+  "hint": "IN ('Checking', 'Savings') is a shorter way to write two OR conditions.",
+  "why": "IN matches any value in a list. Product type is a typical dimension attribute used to filter facts later.",
+  "L": 1,
+  "lv": "easy"
+ },
+ {
+  "t": "Low-risk retail customers",
+  "q": "List the current retail customers with a Low risk rating: name and city, ordered by name.",
+  "cols": "name, city",
+  "sql": "SELECT name, city\nFROM dim_customer\nWHERE current_flag = 'Y'\n  AND segment = 'Retail'\n  AND risk_rating = 'Low'\nORDER BY name;",
+  "hint": "Combine three conditions with AND.",
+  "why": "AND requires every condition to be true. Segment and risk rating are descriptive attributes of the customer dimension.",
+  "L": 1,
+  "lv": "easy"
+ },
+ {
+  "t": "Five largest transactions",
+  "q": "Show the five largest transactions by amount: txn_id, date_key and amount. Break ties by txn_id.",
+  "cols": "txn_id, date_key, amount",
+  "sql": "SELECT txn_id, date_key, ROUND(amount, 2) AS amount\nFROM fact_account_txn\nORDER BY amount DESC, txn_id\nLIMIT 5;",
+  "hint": "ORDER BY amount DESC, txn_id then LIMIT 5.",
+  "why": "LIMIT keeps the first N rows after sorting. This is your first look at a fact table: one row per posted transaction.",
+  "L": 1,
+  "lv": "easy"
+ },
+ {
+  "t": "Applications not yet funded",
+  "q": "List loan applications that have no funded date yet: application_id and requested_amount, ordered by application_id.",
+  "cols": "application_id, requested_amount",
+  "sql": "SELECT application_id, requested_amount\nFROM fact_loan_application\nWHERE funded_date_key IS NULL\nORDER BY application_id;",
+  "hint": "NULL is not equal to anything, not even NULL. Use IS NULL.",
+  "why": "In a pipeline table, NULL milestones mean the step has not happened yet.",
+  "L": 1,
+  "lv": "easy"
+ },
+ {
+  "t": "Loan accounts by number pattern",
+  "q": "List accounts whose account_number starts with LN-: account number and branch_key, ordered by account number.",
+  "cols": "account_number, branch_key",
+  "sql": "SELECT account_number, branch_key\nFROM dim_account\nWHERE account_number LIKE 'LN-%'\nORDER BY account_number;",
+  "hint": "LIKE 'LN-%' matches anything that begins with LN-.",
+  "why": "% in LIKE means any run of characters. Pattern filters are handy on codes and identifiers.",
+  "L": 1,
+  "lv": "easy"
+ },
+ {
+  "t": "Overall transaction totals",
+  "q": "In one row, show the number of transactions, the total amount and the average amount.",
+  "cols": "txn_count, total_amount, avg_amount",
+  "sql": "SELECT COUNT(*) AS txn_count,\n       ROUND(SUM(amount), 2) AS total_amount,\n       ROUND(AVG(amount), 2) AS avg_amount\nFROM fact_account_txn;",
+  "hint": "COUNT(*), SUM(amount) and AVG(amount) with no GROUP BY give one summary row.",
+  "why": "Aggregate functions collapse many rows into one value. Amount is positive on every row, so it is additive.",
+  "L": 2,
+  "lv": "easy"
+ },
+ {
+  "t": "Accounts per product",
+  "q": "Count accounts for each product_key, ordered by product_key.",
+  "cols": "product_key, accounts",
+  "sql": "SELECT product_key, COUNT(*) AS accounts\nFROM dim_account\nGROUP BY product_key\nORDER BY product_key;",
+  "hint": "GROUP BY product_key and COUNT(*).",
+  "why": "GROUP BY makes one output row per distinct value, and aggregates are computed inside each group.",
+  "L": 2,
+  "lv": "easy"
+ },
+ {
+  "t": "Range of amounts per transaction type",
+  "q": "For each txn_type_key show the smallest, largest and average amount, ordered by txn_type_key.",
+  "cols": "txn_type_key, min_amount, max_amount, avg_amount",
+  "sql": "SELECT txn_type_key,\n       ROUND(MIN(amount), 2) AS min_amount,\n       ROUND(MAX(amount), 2) AS max_amount,\n       ROUND(AVG(amount), 2) AS avg_amount\nFROM fact_account_txn\nGROUP BY txn_type_key\nORDER BY txn_type_key;",
+  "hint": "MIN, MAX and AVG together in one GROUP BY.",
+  "why": "Several aggregates can share one GROUP BY. Spread between MIN and MAX is a quick data sanity check.",
+  "L": 2,
+  "lv": "easy"
+ },
+ {
+  "t": "Busy accounts",
+  "q": "Which accounts have more than 30 transactions? Return account_key and the count, largest first (break ties by account_key).",
+  "cols": "account_key, txns",
+  "sql": "SELECT account_key, COUNT(*) AS txns\nFROM fact_account_txn\nGROUP BY account_key\nHAVING COUNT(*) > 30\nORDER BY txns DESC, account_key;",
+  "hint": "WHERE cannot filter on COUNT(*). Use HAVING after GROUP BY.",
+  "why": "WHERE filters rows before grouping; HAVING filters groups after aggregation.",
+  "L": 2,
+  "lv": "easy"
+ },
+ {
+  "t": "Transactions per month",
+  "q": "Count transactions and total the amount for each month, using the first six digits of date_key (date_key / 100) as the month.",
+  "cols": "month_key, txns, total_amount",
+  "sql": "SELECT date_key / 100 AS month_key,\n       COUNT(*) AS txns,\n       ROUND(SUM(amount), 2) AS total_amount\nFROM fact_account_txn\nGROUP BY date_key / 100\nORDER BY month_key;",
+  "hint": "Integer division: 20240131 / 100 = 202401. Group by that expression.",
+  "why": "You can group by an expression. In a real model you would join dim_date instead, which is what the later levels do.",
+  "L": 2,
+  "lv": "easy"
+ },
+ {
+  "t": "Transaction size bands",
+  "q": "Classify each transaction as Large (5,000 or more), Medium (1,000 or more) or Small, and count how many fall in each band.",
+  "cols": "size_band, txns",
+  "sql": "SELECT CASE WHEN amount >= 5000 THEN 'Large'\n            WHEN amount >= 1000 THEN 'Medium'\n            ELSE 'Small' END AS size_band,\n       COUNT(*) AS txns\nFROM fact_account_txn\nGROUP BY size_band;",
+  "hint": "CASE WHEN ... THEN ... ELSE ... END, then GROUP BY the alias.",
+  "why": "CASE builds a derived label. A reusable band definition is better placed in a lookup dimension (a dynamic value band).",
+  "L": 2,
+  "lv": "easy"
+ },
+ {
+  "t": "Accounts with product and branch",
+  "q": "List every account with its product name and branch name, ordered by account number.",
+  "cols": "account_number, product_name, branch_name",
+  "sql": "SELECT a.account_number, p.product_name, br.branch_name\nFROM dim_account a\nJOIN dim_product p ON p.product_key = a.product_key\nJOIN dim_branch br ON br.branch_key = a.branch_key\nORDER BY a.account_number;",
+  "hint": "Join dim_account to dim_product and dim_branch on their keys.",
+  "why": "Foreign keys on the left table match primary keys on the right. Two joins bring in two descriptive dimensions.",
+  "L": 3,
+  "lv": "med"
+ },
+ {
+  "t": "Transactions with their type label",
+  "q": "For transactions posted on 2024-03-31 (date_key 20240331), show txn_id, the transaction type name and the amount, ordered by txn_id.",
+  "cols": "txn_id, txn_type, amount",
+  "sql": "SELECT t.txn_id, tt.txn_type, ROUND(t.amount, 2) AS amount\nFROM fact_account_txn t\nJOIN dim_txn_type tt ON tt.txn_type_key = t.txn_type_key\nWHERE t.date_key = 20240331\nORDER BY t.txn_id;",
+  "hint": "Join the fact to dim_txn_type, then filter on the fact's date_key.",
+  "why": "Facts hold keys and numbers. Dimensions turn the keys into labels people can read.",
+  "L": 3,
+  "lv": "med"
+ },
+ {
+  "t": "Transactions per account, including none",
+  "q": "Count transactions for every account, including accounts with zero. Return account number and count, ordered by account number.",
+  "cols": "account_number, txns",
+  "sql": "SELECT a.account_number, COUNT(t.txn_id) AS txns\nFROM dim_account a\nLEFT JOIN fact_account_txn t ON t.account_key = a.account_key\nGROUP BY a.account_number\nORDER BY a.account_number;",
+  "hint": "LEFT JOIN keeps accounts with no matches. COUNT(t.txn_id) counts only non-NULL values, unlike COUNT(*).",
+  "why": "LEFT JOIN preserves every row of the left table. The COUNT(column) versus COUNT(*) difference is a classic interview trap.",
+  "L": 3,
+  "lv": "med"
+ },
+ {
+  "t": "Weekend activity by day",
+  "q": "Count transactions on weekend days only, grouped by day name.",
+  "cols": "day_name, txns",
+  "sql": "SELECT d.day_name, COUNT(*) AS txns\nFROM fact_account_txn t\nJOIN dim_date d ON d.date_key = t.date_key\nWHERE d.is_weekend = 1\nGROUP BY d.day_name;",
+  "hint": "dim_date has an is_weekend flag. Join it and filter.",
+  "why": "The date dimension carries every calendar attribute so queries never need date arithmetic for weekends, holidays or months.",
+  "L": 3,
+  "lv": "med"
+ },
+ {
+  "t": "Accounts with no transactions",
+  "q": "List accounts that have no transactions at all, ordered by account number.",
+  "cols": "account_number",
+  "sql": "SELECT a.account_number\nFROM dim_account a\nWHERE NOT EXISTS (\n  SELECT 1 FROM fact_account_txn t\n  WHERE t.account_key = a.account_key)\nORDER BY a.account_number;",
+  "hint": "NOT EXISTS with a correlated subquery, or LEFT JOIN ... WHERE t.account_key IS NULL.",
+  "why": "An anti-join finds rows with no match. Loans post to a different fact table, so they show up here.",
+  "L": 3,
+  "lv": "med"
+ },
+ {
+  "lv": "med",
+  "t": "Accounts per branch and product family",
+  "q": "Count open accounts for each branch and product family (Deposit, Loan, Card).",
+  "cols": "branch_name, product_family, accounts",
+  "hint": "This is dimension data only. Join dim_account to dim_branch and dim_product and filter status = 'Open'.",
+  "why": "Not every question needs a fact table. Account is a dimension in this model, and counting its rows by attributes is fine.",
+  "sql": "SELECT br.branch_name, p.product_family, COUNT(*) AS accounts\nFROM dim_account a\nJOIN dim_branch br ON br.branch_key  = a.branch_key\nJOIN dim_product p ON p.product_key  = a.product_key\nWHERE a.status = 'Open'\nGROUP BY br.branch_name, p.product_family;",
+  "L": 3
+ },
+ {
+  "lv": "med",
+  "t": "Month-end deposit balances by product type",
+  "q": "Using the daily balance snapshot, show total ending balance on March 31, 2024 for each deposit product type.",
+  "cols": "product_type, month_end_balance",
+  "hint": "Do not add up every day. Filter dim_date to the last day of March (month_key 202403 and last_day_of_month = 1). Join balance to dim_account, then dim_product.",
+  "why": "Account balances are semi-additive: sum across accounts and products, but never across time. Use period end (or an average).",
+  "sql": "SELECT p.product_type, ROUND(SUM(b.ending_balance), 2) AS month_end_balance\nFROM fact_account_balance b\nJOIN dim_date d    ON d.date_key    = b.date_key\nJOIN dim_account a ON a.account_key = b.account_key\nJOIN dim_product p ON p.product_key = a.product_key\nWHERE d.month_key = 202403 AND d.last_day_of_month = 1\nGROUP BY p.product_type;",
+  "L": 4
+ },
+ {
+  "lv": "med",
+  "t": "Transaction summary by type",
+  "q": "For the whole quarter, show each transaction type with its count, total amount and average amount (use the positive amount column).",
+  "cols": "txn_type, txns, total_amount, avg_amount",
+  "hint": "Join fact_account_txn to dim_txn_type and GROUP BY txn_type.",
+  "why": "A transaction fact table at atomic grain: one row per posted transaction. The transaction type dimension supplies the business label and direction.",
+  "sql": "SELECT tt.txn_type,\n       COUNT(*) AS txns,\n       ROUND(SUM(t.amount), 2) AS total_amount,\n       ROUND(AVG(t.amount), 2) AS avg_amount\nFROM fact_account_txn t\nJOIN dim_txn_type tt ON tt.txn_type_key = t.txn_type_key\nGROUP BY tt.txn_type;",
+  "L": 4
+ },
+ {
+  "lv": "med",
+  "t": "Fee income by branch",
+  "q": "Total fee income by branch. Fees are transactions whose type is Fee; the branch comes from the account.",
+  "cols": "branch_name, fee_income",
+  "hint": "fact_account_txn has no branch key. Reach it through dim_account.branch_key.",
+  "why": "Dimension attributes can reach a fact through another dimension when the relationship is stable. (A more common design copies branch_key onto the fact at load time.)",
+  "sql": "SELECT br.branch_name, ROUND(SUM(t.amount), 2) AS fee_income\nFROM fact_account_txn t\nJOIN dim_txn_type tt ON tt.txn_type_key = t.txn_type_key\nJOIN dim_account a   ON a.account_key   = t.account_key\nJOIN dim_branch br   ON br.branch_key   = a.branch_key\nWHERE tt.txn_type = 'Fee'\nGROUP BY br.branch_name;",
+  "L": 4
+ },
+ {
+  "lv": "med",
+  "t": "Net flow by month",
+  "q": "Show net flow (sum of signed_amount) for each month, with the month name, in calendar order.",
+  "cols": "month_name, net_flow",
+  "hint": "signed_amount is negative for money leaving the account. Group by month_key and month_name.",
+  "why": "Signed amounts make flows additive across all transaction types, so a single SUM gives net movement.",
+  "sql": "SELECT d.month_name, ROUND(SUM(t.signed_amount), 2) AS net_flow\nFROM fact_account_txn t\nJOIN dim_date d ON d.date_key = t.date_key\nGROUP BY d.month_key, d.month_name\nORDER BY d.month_key;",
+  "L": 4
+ },
+ {
+  "lv": "med",
+  "t": "Large cash transactions",
+  "q": "List every cash deposit or cash withdrawal of $10,000 or more: txn_id, date, account number, type and amount.",
+  "cols": "txn_id, txn_date, account_number, txn_type, amount",
+  "hint": "Filter dim_txn_type to Cash Deposit and Cash Withdrawal and amount >= 10000.",
+  "why": "Compliance reporting runs off the atomic transaction grain. Large currency transactions are a standard regulatory report, so nothing can be pre-aggregated away.",
+  "sql": "SELECT t.txn_id, d.full_date AS txn_date, a.account_number,\n       tt.txn_type, ROUND(t.amount, 2) AS amount\nFROM fact_account_txn t\nJOIN dim_txn_type tt ON tt.txn_type_key = t.txn_type_key\nJOIN dim_date d      ON d.date_key      = t.date_key\nJOIN dim_account a   ON a.account_key   = t.account_key\nWHERE tt.txn_type IN ('Cash Deposit', 'Cash Withdrawal')\n  AND t.amount >= 10000\nORDER BY t.txn_id;",
+  "L": 4
+ },
+ {
+  "lv": "med",
+  "t": "Loan delinquency buckets",
+  "q": "At March 31, 2024, bucket the loan portfolio by days past due: Current (0), 1-29, 30-59, 60-89, 90+. Return the loan count and outstanding principal per bucket.",
+  "cols": "bucket, loans, outstanding_principal",
+  "hint": "CASE WHEN on days_past_due in fact_loan_snapshot, filtered to date_key 20240331. Group by the CASE expression.",
+  "why": "A periodic snapshot fact table of the loan book. Delinquency buckets are a dynamic value band and could live in a lookup table instead of a CASE.",
+  "sql": "SELECT CASE WHEN days_past_due = 0  THEN 'Current'\n            WHEN days_past_due < 30  THEN '1-29'\n            WHEN days_past_due < 60  THEN '30-59'\n            WHEN days_past_due < 90  THEN '60-89'\n            ELSE '90+' END AS bucket,\n       COUNT(*) AS loans,\n       ROUND(SUM(outstanding_principal), 2) AS outstanding_principal\nFROM fact_loan_snapshot\nWHERE date_key = 20240331\nGROUP BY bucket;",
+  "L": 4
+ },
+ {
+  "lv": "med",
+  "t": "Customer balances with joint accounts (bridge)",
+  "q": "On March 31, 2024, report each customer's weighted deposit balance using bridge_account_customer (balance x weighting_factor). Show the customer's current name.",
+  "cols": "customer_name, weighted_balance",
+  "hint": "Join the March 31 balance rows to the bridge on account_key, then to dim_customer on customer_id with current_flag = 'Y'. Sum balance * weighting_factor per customer.",
+  "why": "Joint accounts are a many-to-many relationship. Weighting factors that sum to 1.0 per account make customer-level totals add up to the true bank total instead of double counting.",
+  "sql": "SELECT c.name AS customer_name,\n       ROUND(SUM(b.ending_balance * br.weighting_factor), 2) AS weighted_balance\nFROM fact_account_balance b\nJOIN bridge_account_customer br ON br.account_key = b.account_key\nJOIN dim_customer c ON c.customer_id = br.customer_id AND c.current_flag = 'Y'\nWHERE b.date_key = 20240331\nGROUP BY c.name\nORDER BY weighted_balance DESC;",
+  "L": 4
+ },
+ {
+  "lv": "hard",
+  "t": "Average daily balance (ADB) for February",
+  "q": "For each deposit account, compute the average daily balance across February 2024.",
+  "cols": "account_number, avg_daily_balance",
+  "hint": "AVG over the daily snapshot rows where month_key = 202402, grouped by account.",
+  "why": "Averaging across time is the correct treatment of a semi-additive balance. Banks use average daily balance for fees, interest and profitability.",
+  "sql": "SELECT a.account_number, ROUND(AVG(b.ending_balance), 2) AS avg_daily_balance\nFROM fact_account_balance b\nJOIN dim_date d    ON d.date_key    = b.date_key\nJOIN dim_account a ON a.account_key = b.account_key\nWHERE d.month_key = 202402\nGROUP BY a.account_number\nORDER BY a.account_number;",
+  "L": 5
+ },
+ {
+  "lv": "hard",
+  "t": "Dormant deposit accounts",
+  "q": "Find deposit accounts with no transaction on or after 2024-03-01 (or no transactions at all). Return the account number and its last transaction date.",
+  "cols": "account_number, last_txn_date",
+  "hint": "LEFT JOIN accounts to transactions and dim_date, group by account, and filter with HAVING on MAX(full_date). Restrict to product_family = 'Deposit'.",
+  "why": "Dormancy needs the latest event per entity. This is a classic use of a transaction fact table, and a place where NULL handling in outer joins matters.",
+  "sql": "SELECT a.account_number, MAX(d.full_date) AS last_txn_date\nFROM dim_account a\nJOIN dim_product p ON p.product_key = a.product_key AND p.product_family = 'Deposit'\nLEFT JOIN fact_account_txn t ON t.account_key = a.account_key\nLEFT JOIN dim_date d         ON d.date_key    = t.date_key\nGROUP BY a.account_number\nHAVING MAX(d.full_date) IS NULL OR MAX(d.full_date) < '2024-03-01'\nORDER BY a.account_number;",
+  "L": 5
+ },
+ {
+  "lv": "hard",
+  "t": "Top 2 accounts per product type",
+  "q": "For March 31, 2024, show the two largest deposit accounts within each product type with their rank.",
+  "cols": "product_type, account_number, balance, rnk",
+  "hint": "Compute balances in a CTE, then RANK() OVER (PARTITION BY product_type ORDER BY balance DESC), and keep rnk <= 2.",
+  "why": "A window function ranks within a dimension attribute while the star keeps the grain clean.",
+  "sql": "WITH t AS (\n  SELECT p.product_type, a.account_number, b.ending_balance AS balance\n  FROM fact_account_balance b\n  JOIN dim_account a ON a.account_key = b.account_key\n  JOIN dim_product p ON p.product_key = a.product_key\n  WHERE b.date_key = 20240331\n), r AS (\n  SELECT *, RANK() OVER (PARTITION BY product_type ORDER BY balance DESC) AS rnk\n  FROM t\n)\nSELECT product_type, account_number, ROUND(balance, 2) AS balance, rnk\nFROM r\nWHERE rnk <= 2;",
+  "L": 5
+ },
+ {
+  "t": "Share of total by transaction type",
+  "q": "For each transaction type show total amount and its share of the grand total as a percent with one decimal.",
+  "cols": "txn_type, total_amount, pct_of_total",
+  "sql": "SELECT tt.txn_type,\n       ROUND(SUM(t.amount), 2) AS total_amount,\n       ROUND(100.0 * SUM(t.amount) / SUM(SUM(t.amount)) OVER (), 1) AS pct_of_total\nFROM fact_account_txn t\nJOIN dim_txn_type tt ON tt.txn_type_key = t.txn_type_key\nGROUP BY tt.txn_type;",
+  "hint": "SUM(SUM(t.amount)) OVER () gives the grand total next to each group.",
+  "why": "A window function with an empty OVER () looks across all result rows, so percent of total needs no second query.",
+  "L": 5,
+  "lv": "hard"
+ },
+ {
+  "t": "Running net flow in February",
+  "q": "For each day in February 2024 show the day's net flow (sum of signed_amount) and the running total for the month.",
+  "cols": "full_date, daily_net, running_net",
+  "sql": "WITH daily AS (\n  SELECT d.full_date, SUM(t.signed_amount) AS net\n  FROM fact_account_txn t\n  JOIN dim_date d ON d.date_key = t.date_key\n  WHERE d.month_key = 202402\n  GROUP BY d.full_date\n)\nSELECT full_date,\n       ROUND(net, 2) AS daily_net,\n       ROUND(SUM(net) OVER (ORDER BY full_date), 2) AS running_net\nFROM daily\nORDER BY full_date;",
+  "hint": "Aggregate by day in a CTE, then SUM(net) OVER (ORDER BY full_date).",
+  "why": "Running totals use an ordered window. Period-to-date figures are computed at query time, not stored in the fact.",
+  "L": 5,
+  "lv": "hard"
+ },
+ {
+  "lv": "hard",
+  "t": "Month-over-month deposit growth",
+  "q": "Using month-end balances, show for each product type and month (Feb and Mar) the balance and month-over-month percent change vs the previous month-end, one decimal.",
+  "cols": "month_key, product_type, balance, mom_pct",
+  "hint": "Aggregate month-end balances per month and product type in a CTE, then LAG(balance) OVER (PARTITION BY product_type ORDER BY month_key). Drop rows with no previous month.",
+  "why": "Month-end snapshots plus LAG give period-over-period growth at query time, with no stored derived measure.",
+  "sql": "WITH m AS (\n  SELECT d.month_key, p.product_type, SUM(b.ending_balance) AS bal\n  FROM fact_account_balance b\n  JOIN dim_date d    ON d.date_key    = b.date_key\n  JOIN dim_account a ON a.account_key = b.account_key\n  JOIN dim_product p ON p.product_key = a.product_key\n  WHERE d.last_day_of_month = 1\n  GROUP BY d.month_key, p.product_type\n), l AS (\n  SELECT *, LAG(bal) OVER (PARTITION BY product_type ORDER BY month_key) AS prev_bal\n  FROM m\n)\nSELECT month_key, product_type, ROUND(bal, 2) AS balance,\n       ROUND(100.0 * (bal - prev_bal) / prev_bal, 1) AS mom_pct\nFROM l\nWHERE prev_bal IS NOT NULL\nORDER BY product_type, month_key;",
+  "L": 5
+ },
+ {
+  "t": "Seven-day moving average of deposits",
+  "q": "For March 2024 show each day's total deposit balance across all accounts and its 7-day moving average (the day and the six before it, including days from February).",
+  "cols": "full_date, total_balance, avg_7d",
+  "sql": "WITH d AS (\n  SELECT dt.full_date, dt.month_key, SUM(b.ending_balance) AS total\n  FROM fact_account_balance b\n  JOIN dim_date dt ON dt.date_key = b.date_key\n  GROUP BY dt.full_date, dt.month_key\n), m AS (\n  SELECT full_date, month_key, total,\n         AVG(total) OVER (ORDER BY full_date\n                          ROWS BETWEEN 6 PRECEDING AND CURRENT ROW) AS avg7\n  FROM d\n)\nSELECT full_date, ROUND(total, 2) AS total_balance, ROUND(avg7, 2) AS avg_7d\nFROM m\nWHERE month_key = 202403\nORDER BY full_date;",
+  "hint": "Compute the window over all days first, then filter to March in an outer query. Otherwise early March days would lack their February history.",
+  "why": "A window frame (ROWS BETWEEN ...) controls which neighbouring rows feed the calculation. Filtering after the window keeps the history intact.",
+  "L": 5,
+  "lv": "hard"
+ },
+ {
+  "t": "Customer change history",
+  "q": "For customers with more than one version in dim_customer (excluding UNKNOWN), show each version's number, effective date, city and the previous version's city (NULL for the first).",
+  "cols": "customer_id, version_no, effective_date, city, previous_city",
+  "sql": "SELECT customer_id,\n       ROW_NUMBER() OVER (PARTITION BY customer_id ORDER BY effective_date) AS version_no,\n       effective_date, city,\n       LAG(city) OVER (PARTITION BY customer_id ORDER BY effective_date) AS previous_city\nFROM dim_customer\nWHERE customer_id IN (\n  SELECT customer_id FROM dim_customer\n  WHERE customer_id <> 'UNKNOWN'\n  GROUP BY customer_id HAVING COUNT(*) > 1)\nORDER BY customer_id, version_no;",
+  "hint": "ROW_NUMBER() and LAG() both PARTITION BY customer_id ORDER BY effective_date. Restrict customers with a subquery.",
+  "why": "Type 2 versions are an ordered sequence per durable key. ROW_NUMBER numbers them and LAG reads the previous one, which is how change history reports are built.",
+  "L": 5,
+  "lv": "hard"
+ },
+ {
+  "lv": "hard",
+  "t": "Transaction volume by segment as it was (SCD Type 2)",
+  "q": "Total transaction amount by customer segment, using the segment in effect when each transaction happened. Ignore the UNKNOWN customer.",
+  "cols": "segment, total_amount",
+  "hint": "fact_account_txn.customer_key already points at the customer version in effect on the transaction date, so a plain join to dim_customer gives the as-was segment.",
+  "why": "Type 2 keeps history: transactions keep the surrogate key of the segment the customer belonged to at the time.",
+  "sql": "SELECT c.segment, ROUND(SUM(t.amount), 2) AS total_amount\nFROM fact_account_txn t\nJOIN dim_customer c ON c.customer_key = t.customer_key\nWHERE c.customer_id <> 'UNKNOWN'\nGROUP BY c.segment;",
+  "L": 6
+ },
+ {
+  "lv": "hard",
+  "t": "Transaction volume by current segment (as-is)",
+  "q": "Re-state the same totals by each customer's CURRENT segment (current_flag = 'Y'), ignoring UNKNOWN.",
+  "cols": "segment, total_amount",
+  "hint": "Join the fact to its dimension version, then join dim_customer again on customer_id restricted to current_flag = 'Y'.",
+  "why": "Type 7 idea: the durable customer_id lets the same facts be viewed through the current-only dimension. Useful when a customer who became Private Banking should have all history reported under that segment.",
+  "sql": "SELECT cur.segment, ROUND(SUM(t.amount), 2) AS total_amount\nFROM fact_account_txn t\nJOIN dim_customer h   ON h.customer_key = t.customer_key\nJOIN dim_customer cur ON cur.customer_id = h.customer_id\n                     AND cur.current_flag = 'Y'\nWHERE h.customer_id <> 'UNKNOWN'\nGROUP BY cur.segment;",
+  "L": 6
+ },
+ {
+  "lv": "hard",
+  "t": "Detect customer changes from staging",
+  "q": "stg_customer is tonight's feed from the core system. Return each customer_id that is NEW (no current row) or CHANGED (city, segment or risk_rating differs from the current row), with the label.",
+  "cols": "customer_id, change_type",
+  "hint": "LEFT JOIN staging to current dimension rows. Missing match is NEW. Compare the three attributes for CHANGED.",
+  "why": "First half of an SCD Type 2 load. Risk rating changes matter for compliance, so tracking them with history is usually required.",
+  "sql": "SELECT s.customer_id,\n       CASE WHEN c.customer_id IS NULL THEN 'NEW' ELSE 'CHANGED' END AS change_type\nFROM stg_customer s\nLEFT JOIN dim_customer c\n  ON c.customer_id = s.customer_id AND c.current_flag = 'Y'\nWHERE c.customer_id IS NULL\n   OR c.city <> s.city\n   OR c.segment <> s.segment\n   OR c.risk_rating <> s.risk_rating\nORDER BY s.customer_id;",
+  "L": 6
+ },
+ {
+  "lv": "hard",
+  "t": "Surrogate key pipeline for late transactions",
+  "q": "stg_txn_late has transactions that arrived after the fact. For each row return txn_date, customer_id and the customer_key in effect on the transaction date. Use 0 (Unknown) when no match exists.",
+  "cols": "txn_date, customer_id, customer_key",
+  "hint": "LEFT JOIN dim_customer on customer_id AND txn_date BETWEEN effective_date AND expiration_date, then COALESCE(key, 0).",
+  "why": "Late-arriving facts must get the dimension version that was valid at the time. Misses land on the Unknown member so referential integrity holds.",
+  "sql": "SELECT s.txn_date, s.customer_id,\n       COALESCE(c.customer_key, 0) AS customer_key\nFROM stg_txn_late s\nLEFT JOIN dim_customer c\n  ON c.customer_id = s.customer_id\n AND s.txn_date BETWEEN c.effective_date AND c.expiration_date;",
+  "L": 6
+ },
+ {
+  "lv": "hard",
+  "t": "Possible structuring pattern",
+  "q": "Flag accounts that have at least two cash deposits between $9,000 and $9,999.99 made within 3 days of each other. Return the account number and how many of its deposits are part of such a pair.",
+  "cols": "account_number, flagged_deposits",
+  "hint": "Build a CTE of qualifying cash deposits, self-join it on the same account with a different txn_id and ABS(julianday difference) <= 3, then COUNT(DISTINCT txn_id) per account.",
+  "why": "AML monitoring depends on atomic, timestamped transactions. This is a self-join over the transaction fact, a common shape for pattern detection before it is moved to a dedicated engine.",
+  "sql": "WITH c AS (\n  SELECT t.txn_id, t.account_key, d.full_date, t.amount\n  FROM fact_account_txn t\n  JOIN dim_txn_type tt ON tt.txn_type_key = t.txn_type_key\n  JOIN dim_date d      ON d.date_key      = t.date_key\n  WHERE tt.txn_type = 'Cash Deposit'\n    AND t.amount BETWEEN 9000 AND 9999.99\n)\nSELECT a.account_number, COUNT(DISTINCT c1.txn_id) AS flagged_deposits\nFROM c c1\nJOIN c c2 ON c1.account_key = c2.account_key\n         AND c1.txn_id <> c2.txn_id\n         AND ABS(julianday(c1.full_date) - julianday(c2.full_date)) <= 3\nJOIN dim_account a ON a.account_key = c1.account_key\nGROUP BY a.account_number\nORDER BY a.account_number;",
+  "L": 6
+ },
+ {
+  "lv": "hard",
+  "t": "Application to funding lag (accumulating snapshot)",
+  "q": "For loan applications that were funded, by application month_key, show the count and the average days from application date to funded date (one decimal).",
+  "cols": "app_month, funded_loans, avg_days_to_fund",
+  "hint": "Join dim_date twice, once on app_date_key and once on funded_date_key. julianday() gives day differences. Inner join drops unfunded applications.",
+  "why": "Loan origination is an accumulating snapshot: one row per application, milestone dates filled in as each step completes, role-playing date dimension, lag measures.",
+  "sql": "SELECT ad.month_key AS app_month,\n       COUNT(*) AS funded_loans,\n       ROUND(AVG(julianday(fd.full_date) - julianday(ad.full_date)), 1) AS avg_days_to_fund\nFROM fact_loan_application l\nJOIN dim_date ad ON ad.date_key = l.app_date_key\nJOIN dim_date fd ON fd.date_key = l.funded_date_key\nGROUP BY ad.month_key\nORDER BY ad.month_key;",
+  "L": 6
+ },
+ {
+  "lv": "hard",
+  "t": "Applications stuck in underwriting",
+  "q": "As of 2024-03-31, list applications that entered underwriting, have no decision yet, and have been in underwriting more than 7 days. Return application_id, underwriting_start and days_waiting (integer).",
+  "cols": "application_id, underwriting_start, days_waiting",
+  "hint": "underwriting_date_key IS NOT NULL and decision_date_key IS NULL. Days waiting = julianday('2024-03-31') - julianday(underwriting date).",
+  "why": "Pipeline analysis: NULL milestones show which step an item is waiting on. Operations teams use this to find bottlenecks.",
+  "sql": "SELECT l.application_id, ud.full_date AS underwriting_start,\n       CAST(julianday('2024-03-31') - julianday(ud.full_date) AS INTEGER) AS days_waiting\nFROM fact_loan_application l\nJOIN dim_date ud ON ud.date_key = l.underwriting_date_key\nWHERE l.decision_date_key IS NULL\n  AND julianday('2024-03-31') - julianday(ud.full_date) > 7\nORDER BY days_waiting DESC, l.application_id;",
+  "L": 6
+ },
+ {
+  "lv": "hard",
+  "t": "Balance reconciliation",
+  "q": "Reconcile the March 31 balance snapshot with opening_balance + the sum of signed_amount for each deposit account. Return only accounts that differ by more than half a cent: account_number, snapshot_balance, computed_balance, difference.",
+  "cols": "account_number, snapshot_balance, computed_balance, difference",
+  "hint": "Aggregate signed_amount per account in a derived table (LEFT JOIN so accounts with no transactions still reconcile), then compare to the 20240331 balance row.",
+  "why": "Reconciling a snapshot against transaction detail is a core data-quality control in banking warehouses. It is also the audit-trail argument for keeping atomic transactions.",
+  "sql": "SELECT a.account_number,\n       ROUND(b.ending_balance, 2) AS snapshot_balance,\n       ROUND(a.opening_balance + COALESCE(t.net, 0), 2) AS computed_balance,\n       ROUND(b.ending_balance - (a.opening_balance + COALESCE(t.net, 0)), 2) AS difference\nFROM fact_account_balance b\nJOIN dim_account a ON a.account_key = b.account_key\nLEFT JOIN (SELECT account_key, SUM(signed_amount) AS net\n           FROM fact_account_txn GROUP BY account_key) t\n       ON t.account_key = a.account_key\nWHERE b.date_key = 20240331\n  AND ABS(b.ending_balance - (a.opening_balance + COALESCE(t.net, 0))) > 0.005\nORDER BY a.account_number;",
+  "L": 6
+ },
+ {
+  "t": "Household exposure at March 31",
+  "q": "For each household (from the current customer rows), show weighted deposits and weighted loan principal at 2024-03-31, and net position (deposits minus loans). Use the account-customer bridge weights. Households with no loans show 0.",
+  "cols": "household_id, deposits, loans, net_position",
+  "sql": "WITH dep AS (\n  SELECT c.household_id,\n         SUM(b.ending_balance * br.weighting_factor) AS deposits\n  FROM fact_account_balance b\n  JOIN bridge_account_customer br ON br.account_key = b.account_key\n  JOIN dim_customer c ON c.customer_id = br.customer_id AND c.current_flag = 'Y'\n  WHERE b.date_key = 20240331\n  GROUP BY c.household_id\n), ln AS (\n  SELECT c.household_id,\n         SUM(l.outstanding_principal * br.weighting_factor) AS loans\n  FROM fact_loan_snapshot l\n  JOIN bridge_account_customer br ON br.account_key = l.account_key\n  JOIN dim_customer c ON c.customer_id = br.customer_id AND c.current_flag = 'Y'\n  WHERE l.date_key = 20240331\n  GROUP BY c.household_id\n)\nSELECT d.household_id,\n       ROUND(d.deposits, 2) AS deposits,\n       ROUND(COALESCE(l.loans, 0), 2) AS loans,\n       ROUND(d.deposits - COALESCE(l.loans, 0), 2) AS net_position\nFROM dep d\nLEFT JOIN ln l ON l.household_id = d.household_id\nORDER BY d.household_id;",
+  "hint": "One CTE per fact table, each grouped by household_id using bridge weights, then join the two results. Do not join the facts to each other.",
+  "why": "This combines three ideas: drilling across two fact tables on a conformed attribute, a weighted many-to-many bridge, and the customer dimension used as a household rollup.",
+  "L": 6,
+  "lv": "hard"
+ },
+ {
+  "t": "Deposit concentration",
+  "q": "List the smallest set of accounts, largest first, that together hold at least 50% of all deposits at 2024-03-31. Show account number, balance and cumulative percent (one decimal).",
+  "cols": "account_number, balance, cum_pct",
+  "sql": "WITH t AS (\n  SELECT a.account_number, b.ending_balance AS bal\n  FROM fact_account_balance b\n  JOIN dim_account a ON a.account_key = b.account_key\n  WHERE b.date_key = 20240331\n), r AS (\n  SELECT account_number, bal,\n         SUM(bal) OVER (ORDER BY bal DESC, account_number\n                        ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) * 1.0\n           / SUM(bal) OVER () AS cum_share\n  FROM t\n)\nSELECT account_number, ROUND(bal, 2) AS balance, ROUND(100 * cum_share, 1) AS cum_pct\nFROM r\nWHERE cum_share - bal * 1.0 / (SELECT SUM(bal) FROM t) < 0.5\nORDER BY bal DESC, account_number;",
+  "hint": "Cumulative share = running sum / grand total. Keep rows whose cumulative share BEFORE adding themselves is still under 50%.",
+  "why": "Concentration (Pareto) analysis is a cumulative window sum ordered by size. Banks use it for deposit and credit concentration risk.",
+  "L": 6,
+  "lv": "hard"
+ }
 ];
 
 /* ---------------- data (fictional community bank) ---------------- */
@@ -719,7 +898,7 @@ function selectEx(i){
     $('#check').disabled=true;$('#hint').disabled=true;$('#solution').disabled=true;
   } else {
     const e=EX[i-1];
-    t.innerHTML='<span class="pill '+e.lv+'">'+e.lv+'</span> <span class="small">Exercise '+i+' of '+EX.length+'</span><h2>'+esc(e.t)+'</h2><p style="margin:0">'+esc(e.q)+'</p><div class="expect">Expected columns: <code>'+esc(e.cols)+'</code></div>';
+    t.innerHTML='<span class="pill '+e.lv+'">Level '+e.L+' \u00b7 '+esc(LEVELS[e.L-1].name.split(':')[0])+'</span> <span class="small">Question '+i+' of '+EX.length+'</span><h2>'+esc(e.t)+'</h2><p style="margin:0">'+esc(e.q)+'</p><div class="expect">Expected columns: <code>'+esc(e.cols)+'</code></div>';
     $('#check').disabled=false;$('#hint').disabled=false;$('#solution').disabled=false;
   }
   $('#sql').value=drafts[i]!==undefined?drafts[i]:(i===0?'SELECT * FROM '+CFG.sandbox+';':'');
@@ -728,8 +907,12 @@ function selectEx(i){
   highlight();
 }
 function drawPicker(){
-  let h='<button class="chip" data-i="0" type="button" aria-current="'+(cur===0)+'" title="Sandbox">0</button>';
-  EX.forEach((e,k)=>{const i=k+1;h+='<button class="chip '+e.lv+(solved[i]?' done':'')+'" data-i="'+i+'" type="button" aria-current="'+(cur===i)+'" title="'+esc(e.t)+'">'+i+'</button>'});
+  let h='<div class="lvg"><div class="lvl"><b>Sandbox</b>Free play</div><div class="chips"><button class="chip" data-i="0" type="button" aria-current="'+(cur===0)+'" title="Sandbox">0</button></div></div>';
+  LEVELS.forEach(L=>{
+    h+='<div class="lvg"><div class="lvl"><b>Level '+L.n+'</b>'+esc(L.name)+'</div><div class="chips">';
+    EX.forEach((e,k)=>{if(e.L!==L.n)return;const i=k+1;h+='<button class="chip '+e.lv+(solved[i]?' done':'')+'" data-i="'+i+'" type="button" aria-current="'+(cur===i)+'" title="'+esc(e.t)+'">'+i+'</button>'});
+    h+='</div></div>';
+  });
   $('#picker').innerHTML=h;
   $$('#picker .chip').forEach(c=>c.addEventListener('click',()=>selectEx(+c.dataset.i)));
   const n=Object.values(solved).filter(Boolean).length;
@@ -746,7 +929,7 @@ function doCheck(){
   const r=doRun();if(!r)return;
   if(!r.res){verdict('no','Your statement did not return rows. Use a SELECT.');return}
   const e=EX[cur-1];let exp;
-  try{exp=db.exec(e.sql)[0]}catch(err){verdict('no','Internal checker error: '+esc(err.message));return}
+  try{exp=db.exec(e.sql)[0]||{columns:[],values:[]}}catch(err){verdict('no','Internal checker error: '+esc(err.message));return}
   const a=r.res.values,b=exp.values;
   if(r.res.columns.length!==exp.columns.length){verdict('no','Not yet. Expected '+exp.columns.length+' columns ('+esc(e.cols)+'), you returned '+r.res.columns.length+'.');return}
   if(a.length!==b.length){verdict('no','Not yet. Your query returned '+a.length+' rows; the expected result has '+b.length+'. Check your joins and filters.');return}
