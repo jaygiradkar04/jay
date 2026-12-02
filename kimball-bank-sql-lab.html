@@ -123,6 +123,17 @@ details.notes{margin-top:14px;border:1px solid var(--line);border-radius:10px;ba
 details.notes summary{padding:10px 14px;cursor:pointer;font-weight:500;font-size:.88rem}
 details.notes ul{margin:0;padding:0 14px 12px 32px;font-size:.82rem;color:var(--muted)}
 .loading{padding:30px;text-align:center;color:var(--muted)}
+#ac{position:fixed;z-index:60;background:var(--surface);border:1px solid var(--accent);border-radius:10px;box-shadow:0 10px 28px rgba(0,0,0,.22);max-height:230px;overflow:auto;min-width:220px;max-width:min(380px,calc(100vw - 16px));font-family:var(--f-mono);font-size:.78rem}
+.ac-i{display:flex;gap:8px;align-items:center;padding:6px 10px;cursor:pointer}
+.ac-i.on,.ac-i:hover{background:var(--accent-bg)}
+.ac-k{font-size:.62rem;font-weight:600;padding:1px 5px;border-radius:5px;background:var(--surface2);color:var(--muted);flex:none;width:30px;text-align:center}
+.ac-k.k-col{background:var(--dim-bg);color:var(--dim)} .ac-k.k-table{background:var(--fact-bg);color:var(--fact)} .ac-k.k-fn{background:var(--accent-bg);color:var(--accent)}
+.ac-t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.ac-d{color:var(--muted);font-size:.68rem;white-space:nowrap}
+#acMirror{position:absolute;left:-9999px;top:0;visibility:hidden;white-space:pre;border:0;box-sizing:content-box}
+.dseg{display:flex;gap:4px}.dseg .btn[aria-pressed="true"]{background:var(--accent-bg);border-color:var(--accent);color:var(--accent)}
+ul.lint{margin:6px 0 0;padding-left:20px}
+details.tr{margin-top:10px}details.tr summary{cursor:pointer;font-size:.78rem;color:var(--muted)}
+.ddl pre{max-height:260px;overflow:auto;white-space:pre}
 @media(max-width:1000px){
   .bench{grid-template-columns:1fr}
   .model{position:relative;top:auto;height:72vh;min-height:380px}
@@ -140,11 +151,12 @@ details.notes ul{margin:0;padding:0 14px 12px 32px;font-size:.82rem;color:var(--
 </style>
 
 <div class="wrap">
+  <div id="restore" class="verdict info" hidden style="margin-bottom:12px"></div>
   <header class="top">
     <div>
       <div class="kicker">Kimball dimensional modeling for banking</div>
       <h1>Bank Warehouse SQL Lab</h1>
-      <p class="lead">45 questions in six levels, from SELECT basics to warehouse engineering, on a fictional community bank: deposits, transactions, loans, joint accounts, customer history, compliance checks and loan origination. Data model on the left, query on the right. Runs in your browser on SQLite; nothing is sent anywhere.</p>
+      <p class="lead">45 questions in six levels, from SELECT basics to warehouse engineering, on a fictional community bank: deposits, transactions, loans, joint accounts, customer history, compliance checks and loan origination. Data model on the left, query on the right. Write T-SQL (SQL Server) or SQLite, with autocomplete. Runs in your browser; nothing is sent anywhere.</p>
     </div>
     <div class="row"><button class="btn" id="resetDb" type="button">Reset database</button><button class="btn" id="themeBtn" type="button">Toggle theme</button></div>
   </header>
@@ -175,8 +187,10 @@ details.notes ul{margin:0;padding:0 14px 12px 32px;font-size:.82rem;color:var(--
       <div class="stack rightcol">
         <section class="card task" id="task"></section>
         <section class="card">
-          <div class="row" style="justify-content:space-between;margin-bottom:6px"><label for="sql" class="small">Your SQL <span class="mono">(Ctrl or Cmd + Enter to run)</span></label></div>
-          <textarea id="sql" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off"></textarea>
+          <div class="row" style="justify-content:space-between;margin-bottom:6px"><label for="sql" class="small">Your SQL <span class="mono">(Ctrl/Cmd + Enter runs, Ctrl + Space suggests)</span></label>
+            <div class="dseg" role="group" aria-label="SQL dialect"><button class="btn sm" id="dT" type="button" aria-pressed="true">T-SQL</button><button class="btn sm" id="dS" type="button" aria-pressed="false">SQLite</button></div></div>
+          <div class="small" id="dnote" style="margin-bottom:6px"></div>
+          <textarea id="sql" aria-autocomplete="list" aria-controls="ac" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off"></textarea>
           <div class="row" style="margin-top:10px">
             <button class="btn pri" id="run" type="button">Run query</button>
             <button class="btn" id="check" type="button">Check answer</button>
@@ -197,9 +211,14 @@ details.notes ul{margin:0;padding:0 14px 12px 32px;font-size:.82rem;color:var(--
       </div>
     </div>
 
-    <details class="notes"><summary>Dialect and data notes</summary><ul><li>SQLite syntax. Window functions and CTEs work.</li>
-<li>Dates are ISO text (YYYY-MM-DD). Use julianday() for day differences. Date keys are integers like 20240131.</li>
+    <div id="ac" role="listbox" hidden></div>
+    <details class="notes"><summary>Dialect and data notes</summary><ul><li>T-SQL mode (default) checks your query against common SQL Server rules, translates it, and runs it on SQLite in your browser. It does not run on a real SQL Server, and it does not check every rule (for example, non-aggregated columns missing from GROUP BY). Use the scripts below to test on real SQL Server. SQLite mode runs your SQL as typed. Window functions and CTEs work in both.</li>
+<li>Dates are ISO text (YYYY-MM-DD). In T-SQL use DATEDIFF(day, a, b); in SQLite mode use julianday(). Date keys are integers like 20240131.</li>
 <li>Answers are checked by comparing values; row order, column names and rounding beyond two decimals are ignored.</li><li>Milestones not yet reached in fact_loan_application are NULL here. A real warehouse would point them at a "not yet happened" date row.</li><li>All data is invented for practice (fictional bank, customers and accounts). It is not any real institution's data or schema.</li></ul></details>
+    <details class="notes ddl" id="ddlBox"><summary>Build this database in SQL Server (T-SQL scripts)</summary>
+      <div style="padding:0 14px 14px"><p class="small">Copy these into SSMS or Azure Data Studio to run your answers on a real SQL Server.</p>
+      <div class="row"><button class="btn sm" id="cpDdl" type="button">Copy CREATE TABLE script</button><button class="btn sm" id="cpIns" type="button">Copy INSERT script</button><span class="small" id="insInfo"></span></div>
+      <pre class="sol" id="ddlPre"></pre></div></details>
   </div>
 </div>
 
@@ -270,6 +289,9 @@ const EX=[
   "sql": "SELECT txn_id, date_key, ROUND(amount, 2) AS amount\nFROM fact_account_txn\nORDER BY amount DESC, txn_id\nLIMIT 5;",
   "hint": "ORDER BY amount DESC, txn_id then LIMIT 5.",
   "why": "LIMIT keeps the first N rows after sorting. This is your first look at a fact table: one row per posted transaction.",
+  "tsql": "SELECT TOP 5 txn_id, date_key, ROUND(amount, 2) AS amount\nFROM fact_account_txn\nORDER BY amount DESC, txn_id;",
+  "hintT": "Put TOP 5 right after SELECT, then ORDER BY amount DESC, txn_id.",
+  "whyT": "TOP n keeps the first n rows after sorting (SQLite writes this as LIMIT). This is your first look at a fact table: one row per posted transaction.",
   "L": 1,
   "lv": "easy"
  },
@@ -350,6 +372,8 @@ const EX=[
   "sql": "SELECT CASE WHEN amount >= 5000 THEN 'Large'\n            WHEN amount >= 1000 THEN 'Medium'\n            ELSE 'Small' END AS size_band,\n       COUNT(*) AS txns\nFROM fact_account_txn\nGROUP BY size_band;",
   "hint": "CASE WHEN ... THEN ... ELSE ... END, then GROUP BY the alias.",
   "why": "CASE builds a derived label. A reusable band definition is better placed in a lookup dimension (a dynamic value band).",
+  "tsql": "SELECT size_band, COUNT(*) AS txns\nFROM (\n  SELECT CASE WHEN amount >= 5000 THEN 'Large'\n              WHEN amount >= 1000 THEN 'Medium'\n              ELSE 'Small' END AS size_band\n  FROM fact_account_txn\n) x\nGROUP BY size_band;",
+  "hintT": "SQL Server does not allow a column alias in GROUP BY. Put the CASE in a derived table (subquery), then GROUP BY its column.",
   "L": 2,
   "lv": "easy"
  },
@@ -471,6 +495,8 @@ const EX=[
   "hint": "CASE WHEN on days_past_due in fact_loan_snapshot, filtered to date_key 20240331. Group by the CASE expression.",
   "why": "A periodic snapshot fact table of the loan book. Delinquency buckets are a dynamic value band and could live in a lookup table instead of a CASE.",
   "sql": "SELECT CASE WHEN days_past_due = 0  THEN 'Current'\n            WHEN days_past_due < 30  THEN '1-29'\n            WHEN days_past_due < 60  THEN '30-59'\n            WHEN days_past_due < 90  THEN '60-89'\n            ELSE '90+' END AS bucket,\n       COUNT(*) AS loans,\n       ROUND(SUM(outstanding_principal), 2) AS outstanding_principal\nFROM fact_loan_snapshot\nWHERE date_key = 20240331\nGROUP BY bucket;",
+  "tsql": "SELECT bucket,\n       COUNT(*) AS loans,\n       ROUND(SUM(outstanding_principal), 2) AS outstanding_principal\nFROM (\n  SELECT CASE WHEN days_past_due = 0  THEN 'Current'\n              WHEN days_past_due < 30 THEN '1-29'\n              WHEN days_past_due < 60 THEN '30-59'\n              WHEN days_past_due < 90 THEN '60-89'\n              ELSE '90+' END AS bucket,\n         outstanding_principal\n  FROM fact_loan_snapshot\n  WHERE date_key = 20240331\n) x\nGROUP BY bucket;",
+  "hintT": "CASE WHEN on days_past_due inside a derived table, then GROUP BY the bucket column outside. SQL Server does not allow a column alias in GROUP BY. Put the CASE in a derived table (subquery), then GROUP BY its column.",
   "L": 4
  },
  {
@@ -611,6 +637,8 @@ const EX=[
   "hint": "Build a CTE of qualifying cash deposits, self-join it on the same account with a different txn_id and ABS(julianday difference) <= 3, then COUNT(DISTINCT txn_id) per account.",
   "why": "AML monitoring depends on atomic, timestamped transactions. This is a self-join over the transaction fact, a common shape for pattern detection before it is moved to a dedicated engine.",
   "sql": "WITH c AS (\n  SELECT t.txn_id, t.account_key, d.full_date, t.amount\n  FROM fact_account_txn t\n  JOIN dim_txn_type tt ON tt.txn_type_key = t.txn_type_key\n  JOIN dim_date d      ON d.date_key      = t.date_key\n  WHERE tt.txn_type = 'Cash Deposit'\n    AND t.amount BETWEEN 9000 AND 9999.99\n)\nSELECT a.account_number, COUNT(DISTINCT c1.txn_id) AS flagged_deposits\nFROM c c1\nJOIN c c2 ON c1.account_key = c2.account_key\n         AND c1.txn_id <> c2.txn_id\n         AND ABS(julianday(c1.full_date) - julianday(c2.full_date)) <= 3\nJOIN dim_account a ON a.account_key = c1.account_key\nGROUP BY a.account_number\nORDER BY a.account_number;",
+  "tsql": "WITH c AS (\n  SELECT t.txn_id, t.account_key, d.full_date, t.amount\n  FROM fact_account_txn t\n  JOIN dim_txn_type tt ON tt.txn_type_key = t.txn_type_key\n  JOIN dim_date d      ON d.date_key      = t.date_key\n  WHERE tt.txn_type = 'Cash Deposit'\n    AND t.amount BETWEEN 9000 AND 9999.99\n)\nSELECT a.account_number, COUNT(DISTINCT c1.txn_id) AS flagged_deposits\nFROM c c1\nJOIN c c2 ON c1.account_key = c2.account_key\n         AND c1.txn_id <> c2.txn_id\n         AND ABS(DATEDIFF(day, c1.full_date, c2.full_date)) <= 3\nJOIN dim_account a ON a.account_key = c1.account_key\nGROUP BY a.account_number\nORDER BY a.account_number;",
+  "hintT": "Build a CTE of qualifying cash deposits, self-join it on the same account with a different txn_id and ABS(DATEDIFF(day, ...)) <= 3, then COUNT(DISTINCT txn_id) per account.",
   "L": 6
  },
  {
@@ -621,6 +649,8 @@ const EX=[
   "hint": "Join dim_date twice, once on app_date_key and once on funded_date_key. julianday() gives day differences. Inner join drops unfunded applications.",
   "why": "Loan origination is an accumulating snapshot: one row per application, milestone dates filled in as each step completes, role-playing date dimension, lag measures.",
   "sql": "SELECT ad.month_key AS app_month,\n       COUNT(*) AS funded_loans,\n       ROUND(AVG(julianday(fd.full_date) - julianday(ad.full_date)), 1) AS avg_days_to_fund\nFROM fact_loan_application l\nJOIN dim_date ad ON ad.date_key = l.app_date_key\nJOIN dim_date fd ON fd.date_key = l.funded_date_key\nGROUP BY ad.month_key\nORDER BY ad.month_key;",
+  "tsql": "SELECT ad.month_key AS app_month,\n       COUNT(*) AS funded_loans,\n       ROUND(AVG(CAST(DATEDIFF(day, ad.full_date, fd.full_date) AS FLOAT)), 1) AS avg_days_to_fund\nFROM fact_loan_application l\nJOIN dim_date ad ON ad.date_key = l.app_date_key\nJOIN dim_date fd ON fd.date_key = l.funded_date_key\nGROUP BY ad.month_key\nORDER BY ad.month_key;",
+  "hintT": "Join dim_date twice (application date and funded date). DATEDIFF(day, start, end) gives the days between. AVG of an integer returns an integer in T-SQL, so CAST to FLOAT first. The inner join drops unfunded applications.",
   "L": 6
  },
  {
@@ -631,6 +661,8 @@ const EX=[
   "hint": "underwriting_date_key IS NOT NULL and decision_date_key IS NULL. Days waiting = julianday('2024-03-31') - julianday(underwriting date).",
   "why": "Pipeline analysis: NULL milestones show which step an item is waiting on. Operations teams use this to find bottlenecks.",
   "sql": "SELECT l.application_id, ud.full_date AS underwriting_start,\n       CAST(julianday('2024-03-31') - julianday(ud.full_date) AS INTEGER) AS days_waiting\nFROM fact_loan_application l\nJOIN dim_date ud ON ud.date_key = l.underwriting_date_key\nWHERE l.decision_date_key IS NULL\n  AND julianday('2024-03-31') - julianday(ud.full_date) > 7\nORDER BY days_waiting DESC, l.application_id;",
+  "tsql": "SELECT l.application_id, ud.full_date AS underwriting_start,\n       DATEDIFF(day, ud.full_date, '2024-03-31') AS days_waiting\nFROM fact_loan_application l\nJOIN dim_date ud ON ud.date_key = l.underwriting_date_key\nWHERE l.decision_date_key IS NULL\n  AND DATEDIFF(day, ud.full_date, '2024-03-31') > 7\nORDER BY days_waiting DESC, l.application_id;",
+  "hintT": "underwriting_date_key IS NOT NULL and decision_date_key IS NULL. Days waiting = DATEDIFF(day, underwriting date, '2024-03-31').",
   "L": 6
  },
  {
@@ -664,6 +696,7 @@ const EX=[
   "lv": "hard"
  }
 ];
+const OLD_TITLES=["Month-end deposit balances by product type","Transaction summary by type","Fee income by branch","Net flow by month","Accounts per branch and product family","Average daily balance (ADB) for February","Dormant deposit accounts","Large cash transactions","Customer balances with joint accounts (bridge)","Top 2 accounts per product type","Loan delinquency buckets","Transaction volume by segment as it was (SCD Type 2)","Transaction volume by current segment (as-is)","Detect customer changes from staging","Surrogate key pipeline for late transactions","Possible structuring pattern","Application to funding lag (accumulating snapshot)","Applications stuck in underwriting","Balance reconciliation","Month-over-month deposit growth"];
 
 /* ---------------- data (fictional community bank) ---------------- */
 function rng(seed){return function(){seed|=0;seed=seed+0x6D2B79F5|0;let t=Math.imul(seed^seed>>>15,1|seed);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
@@ -780,13 +813,396 @@ function buildDb(SQL){
 
 
 
-const CFG={sandbox:'dim_account',left:['dim_date','dim_customer','dim_txn_type'],center:['fact_account_txn','fact_account_balance','fact_loan_snapshot','fact_loan_application','bridge_account_customer'],right:['dim_account','dim_product','dim_branch','stg_customer','stg_txn_late'],extra:[['bridge_account_customer','dim_customer','customer_id']]};
+const CFG={legacy:'banklab:',sandbox:'dim_account',left:['dim_date','dim_customer','dim_txn_type'],center:['fact_account_txn','fact_account_balance','fact_loan_snapshot','fact_loan_application','bridge_account_customer'],right:['dim_account','dim_product','dim_branch','stg_customer','stg_txn_late'],extra:[['bridge_account_customer','dim_customer','customer_id']]};
+
+/* ---------------- T-SQL layer: strictness lint + translation to SQLite ----------------
+   SQL Server is not available in a browser. In T-SQL mode a query is (1) linted against common
+   SQL Server rules, (2) translated to SQLite, (3) run on the in-browser SQLite engine. */
+const PH='\u0001';
+function maskSql(src){
+  let out='',strs=[],i=0;const n=src.length;
+  while(i<n){
+    const c=src[i],d=src[i+1];
+    if(c==='-'&&d==='-'){while(i<n&&src[i]!=='\n')i++;out+=' ';continue}
+    if(c==='/'&&d==='*'){const j=src.indexOf('*/',i+2);i=j<0?n:j+2;out+=' ';continue}
+    if(c==="'"){let j=i+1,s="'";while(j<n){if(src[j]==="'"){if(src[j+1]==="'"){s+="''";j+=2;continue}s+="'";j++;break}s+=src[j++]}strs.push(s);out+=PH+(strs.length-1)+PH;i=j;continue}
+    if((c==='N'||c==='n')&&d==="'"&&!/\w/.test(src[i-1]||' ')){i++;continue}
+    if(c==='['){const j=src.indexOf(']',i+1);if(j>0){out+='"'+src.slice(i+1,j)+'"';i=j+1;continue}}
+    out+=c;i++;
+  }
+  return {s:out,strs};
+}
+const unmask=(s,strs)=>s.replace(/\u0001(\d+)\u0001/g,(_,k)=>strs[+k]);
+function callArgs(s,open){
+  let d=0,args=[],st=open+1;
+  for(let i=open;i<s.length;i++){const c=s[i];
+    if(c==='(')d++;
+    else if(c===')'){d--;if(d===0){args.push(s.slice(st,i));return {args:args.map(x=>x.trim()),end:i}}}
+    else if(c===','&&d===1){args.push(s.slice(st,i));st=i+1}
+  }
+  throw new Error('Unbalanced parentheses.');
+}
+function splitCastArg(a){let d=0,last=-1;const re=/\(|\)|\bAS\b/gi;let m;while((m=re.exec(a))){if(m[0]==='(')d++;else if(m[0]===')')d--;else if(d===0)last=m.index}return last<0?null:[a.slice(0,last).trim(),a.slice(last+2).trim()]}
+function castTo(x,type){
+  const t=type.trim().toLowerCase();let m;
+  if(/^(int|integer|bigint|smallint|tinyint)$/.test(t))return 'CAST('+x+' AS INTEGER)';
+  if(/^(float|real|double precision)(\s*\(\s*\d+\s*\))?$/.test(t))return 'CAST('+x+' AS REAL)';
+  if((m=t.match(/^(decimal|numeric|money|smallmoney)\s*(?:\(\s*\d+\s*(?:,\s*(\d+))?\s*\))?$/))){const sc=m[2]!==undefined?m[2]:(/money/.test(m[1])?'4':'0');return 'ROUND(CAST('+x+' AS REAL), '+sc+')'}
+  if((m=t.match(/^(?:n|var|nvar)?char\s*(?:\(\s*(\d+|max)\s*\))?$/))||/^n?text$/.test(t)){const n=m&&m[1]&&m[1]!=='max'?m[1]:null;return n?'SUBSTR(CAST('+x+' AS TEXT), 1, '+n+')':'CAST('+x+' AS TEXT)'}
+  if(t==='date')return 'DATE('+x+')';
+  if(/^(datetime2?|smalldatetime)(\s*\(\s*\d+\s*\))?$/.test(t))return 'DATETIME('+x+')';
+  if(t==='bit')return '(CASE WHEN ('+x+') <> 0 THEN 1 ELSE 0 END)';
+  throw new Error('Data type "'+type.trim()+'" is not supported by the in-browser translator.');
+}
+const sf=(f,x)=>"CAST(STRFTIME('"+f+"', "+x+") AS INTEGER)";
+function dateDiff(p,a,b){p=p.toLowerCase();
+  if(/^(day|dd|d)$/.test(p))return 'CAST(julianday(DATE('+b+')) - julianday(DATE('+a+')) AS INTEGER)';
+  if(/^(month|mm|m)$/.test(p))return '(('+sf('%Y',b)+' - '+sf('%Y',a)+') * 12 + '+sf('%m',b)+' - '+sf('%m',a)+')';
+  if(/^(year|yy|yyyy)$/.test(p))return '('+sf('%Y',b)+' - '+sf('%Y',a)+')';
+  throw new Error('DATEDIFF('+p+', ...) is not supported by the in-browser translator. Use day, month or year.');
+}
+function datePart(p,x){p=p.toLowerCase();
+  if(/^(year|yy|yyyy)$/.test(p))return sf('%Y',x);
+  if(/^(month|mm|m)$/.test(p))return sf('%m',x);
+  if(/^(day|dd|d)$/.test(p))return sf('%d',x);
+  if(/^(quarter|qq|q)$/.test(p))return '(('+sf('%m',x)+' + 2) / 3)';
+  if(/^(dayofyear|dy|y)$/.test(p))return sf('%j',x);
+  if(/^(weekday|dw)$/.test(p))return '('+sf('%w',x)+' + 1)';
+  throw new Error('DATEPART('+p+', ...) is not supported by the in-browser translator.');
+}
+function dateAdd(p,n,x){p=p.toLowerCase();let u,k=1;
+  if(/^(day|dd|d)$/.test(p))u=' days';else if(/^(week|wk|ww)$/.test(p)){u=' days';k=7}
+  else if(/^(month|mm|m)$/.test(p))u=' months';else if(/^(quarter|qq|q)$/.test(p)){u=' months';k=3}
+  else if(/^(year|yy|yyyy)$/.test(p))u=' years';
+  else throw new Error('DATEADD('+p+', ...) is not supported by the in-browser translator.');
+  const nn=k===1?'('+n+')':'(('+n+') * '+k+')';
+  return 'DATE('+x+", "+nn+" || '"+u+"')";
+}
+function rewriteCall(name,a,after){
+  const need=(lo,hi)=>{if(a.length<lo||a.length>hi)throw new Error(name+' called with '+a.length+' argument(s).')};
+  switch(name){
+    case 'DATEDIFF':need(3,3);return dateDiff(a[0],a[1],a[2]);
+    case 'DATEADD':need(3,3);return dateAdd(a[0],a[1],a[2]);
+    case 'DATEPART':need(2,2);return datePart(a[0],a[1]);
+    case 'EOMONTH':need(1,2);return "DATE("+a[0]+", 'start of month', "+(a[1]?'('+a[1]+") || ' months'":"'0 months'")+", '+1 month', '-1 day')";
+    case 'YEAR':need(1,1);return sf('%Y',a[0]);
+    case 'MONTH':need(1,1);return sf('%m',a[0]);
+    case 'DAY':need(1,1);return sf('%d',a[0]);
+    case 'CAST':case 'TRY_CAST':{need(1,1);const p=splitCastArg(a[0]);if(!p)throw new Error('CAST needs the form CAST(x AS type).');return castTo(p[0],p[1])}
+    case 'CONVERT':case 'TRY_CONVERT':{need(2,3);if(a.length===3)throw new Error('CONVERT with a style number is not supported by the in-browser translator.');return castTo(a[1],a[0])}
+    case 'CHARINDEX':need(2,3);if(a.length===3)throw new Error('CHARINDEX with a start position is not supported by the in-browser translator.');return 'INSTR('+a[1]+', '+a[0]+')';
+    case 'CONCAT':if(a.length<2)throw new Error('CONCAT needs at least two arguments.');return '('+a.map(x=>"COALESCE("+x+", '')").join(' || ')+')';
+    case 'STRING_AGG':need(2,2);if(/^\s*WITHIN\s+GROUP/i.test(after))throw new Error('STRING_AGG ... WITHIN GROUP (ORDER BY) is not supported by the in-browser translator.');return 'GROUP_CONCAT('+a[0]+', '+a[1]+')';
+    case 'LEN':need(1,1);return 'LENGTH('+a[0]+')';
+    case 'ISNULL':need(2,2);return 'IFNULL('+a[0]+', '+a[1]+')';
+    case 'SUBSTRING':need(3,3);return 'SUBSTR('+a.join(', ')+')';
+    case 'GETDATE':case 'SYSDATETIME':return "DATETIME('now')";
+    case 'COUNT_BIG':return 'COUNT('+a.join(', ')+')';
+    default:throw new Error(name+'() is not supported by the in-browser translator.');
+  }
+}
+const FN_RE=/(?<![\w.])(DATEDIFF|DATEADD|DATEPART|EOMONTH|YEAR|MONTH|DAY|CAST|TRY_CAST|CONVERT|TRY_CONVERT|CHARINDEX|CONCAT|STRING_AGG|LEN|ISNULL|SUBSTRING|GETDATE|SYSDATETIME|COUNT_BIG|FORMAT|DATENAME|NEWID)\s*\(/gi;
+function trFns(s){
+  let out='',i=0;const re=new RegExp(FN_RE.source,'gi');
+  for(;;){
+    re.lastIndex=i;const m=re.exec(s);if(!m){out+=s.slice(i);break}
+    out+=s.slice(i,m.index);
+    const open=m.index+m[0].length-1;const {args,end}=callArgs(s,open);
+    const a=(args.length===1&&args[0]==='')?[]:args.map(trFns);
+    out+=rewriteCall(m[1].toUpperCase(),a,s.slice(end+1,end+40));
+    i=end+1;
+  }
+  return out;
+}
+const UNSUP=[
+  [/#\w+/,'Temp tables (#name) are not available in this engine.'],
+  [/@\w+/,'T-SQL variables (@name) are not available in this engine.'],
+  [/\bDECLARE\b/i,'DECLARE is not available in this engine.'],
+  [/\bMERGE\b/i,'MERGE is not available in this engine.'],
+  [/\b(CROSS|OUTER)\s+APPLY\b/i,'APPLY is not available; use JOIN or a correlated subquery.'],
+  [/\b(UN)?PIVOT\b/i,'PIVOT is not available; use CASE inside aggregates.'],
+  [/\bTOP\s*\(?\s*\d+\s*\)?\s*PERCENT\b/i,'TOP ... PERCENT is not available.'],
+  [/\bWITH\s+TIES\b/i,'WITH TIES is not available.'],
+  [/\bOPTION\s*\(/i,'Query hints (OPTION) are not available.'],
+  [/\bEXEC(UTE)?\b/i,'EXEC is not available.'],
+  [/\bFOR\s+(XML|JSON)\b/i,'FOR XML / FOR JSON is not available.']
+];
+function doTop(s){
+  const re=/\bSELECT(\s+(?:DISTINCT|ALL))?\s+TOP\s*(\(\s*[^()]+?\s*\)|\d+)/gi;
+  for(let g=0;g<30;g++){
+    let last=null,m;re.lastIndex=0;while((m=re.exec(s)))last=m;
+    if(!last)return s;
+    const n=last[2].replace(/^\(\s*|\s*\)$/g,'');
+    const head=s.slice(0,last.index)+'SELECT'+(last[1]||'');
+    const rest=s.slice(last.index+last[0].length);
+    let d=0,end=rest.length,k;const rr=/\(|\)|;|\b(?:UNION|INTERSECT|EXCEPT)\b/gi;
+    while((k=rr.exec(rest))){if(k[0]==='(')d++;else if(k[0]===')'){if(d===0){end=k.index;break}d--}else if(d===0){end=k.index;break}}
+    s=head+rest.slice(0,end).replace(/\s+$/,'')+' LIMIT '+n+' '+rest.slice(end);
+  }
+  return s;
+}
+const doOffset=s=>s.replace(/\bOFFSET\s+(\S+(?:\s*[-+*]\s*\S+)?)\s+ROWS?(?:\s+FETCH\s+(?:NEXT|FIRST)\s+(\S+)\s+ROWS?\s+ONLY)?/gi,(m,o,f)=>(f?'LIMIT '+f:'LIMIT -1')+' OFFSET '+o);
+const fixConcat=s=>s.replace(/(\u0001\d+\u0001)\s*\+/g,'$1 ||').replace(/\+\s*(\u0001\d+\u0001)/g,'|| $1');
+function tsqlToSqlite(sql){
+  let {s,strs}=maskSql(sql);
+  s=s.replace(/^\s*GO\s*$/gim,' ').replace(/\bSET\s+NOCOUNT\s+(ON|OFF)\s*;?/gi,' ').replace(/\bUSE\s+\w+\s*;/gi,' ');
+  s=s.replace(/"?\bdbo\b"?\s*\./gi,'').replace(/\bWITH\s*\(\s*NOLOCK\s*\)/gi,'');
+  const bad=UNSUP.filter(([re])=>re.test(s)).map(x=>x[1]);
+  if(bad.length)throw new Error(bad.join(' '));
+  s=doTop(s);s=doOffset(s);s=fixConcat(s);s=trFns(s);
+  return unmask(s,strs).replace(/[ \t]+\n/g,'\n').trim();
+}
+
+/* ---- lint: things SQL Server rejects that SQLite accepts ---- */
+function tokenize(s){
+  const toks=[];const re=/\u0001\d+\u0001|"[^"]*"|[A-Za-z_@#][\w$@#]*|\d+(?:\.\d+)?|\|\||<=|>=|<>|!=|\S/g;let m,d=0;
+  while((m=re.exec(s))){const v=m[0];if(v===')')d--;toks.push({v,u:v.toUpperCase(),pos:m.index,d,str:v[0]===PH});if(v==='(')d++}
+  return toks;
+}
+const LINT_RULES=[
+  [/\bLIMIT\b/i,'LIMIT is SQLite/MySQL syntax. In T-SQL use SELECT TOP (n) ..., or ORDER BY ... OFFSET n ROWS FETCH NEXT m ROWS ONLY.'],
+  [/\|\|/,'|| is not string concatenation in T-SQL. Use + or CONCAT(a, b).'],
+  [/\b(julianday|strftime)\s*\(/i,'julianday() and strftime() are SQLite-only. Use DATEDIFF, DATEADD, DATEPART, or YEAR / MONTH / DAY.'],
+  [/\b(date|datetime|time)\s*\(/i,'date(), datetime() and time() are SQLite functions. Use CAST(x AS DATE), GETDATE() or DATEADD.'],
+  [/\bifnull\s*\(/i,'IFNULL is not T-SQL. Use ISNULL(a, b) or COALESCE(a, b).'],
+  [/\blength\s*\(/i,'LENGTH is not T-SQL. Use LEN(x).'],
+  [/\bsubstr\s*\(/i,'SUBSTR is not T-SQL. Use SUBSTRING(x, start, length).'],
+  [/\binstr\s*\(/i,'INSTR is not T-SQL. Use CHARINDEX(find, text).'],
+  [/\bgroup_concat\s*\(/i,'GROUP_CONCAT is not T-SQL. Use STRING_AGG(x, sep).'],
+  [/\brandom\s*\(/i,'RANDOM() is not T-SQL. Use RAND() or NEWID().'],
+  [/\b(TRUE|FALSE)\b/i,'T-SQL has no TRUE / FALSE literals. Use 1 and 0.'],
+  [/\bGLOB\b/i,'GLOB is SQLite-only. Use LIKE.'],
+  [/\bPRAGMA\b/i,'PRAGMA is SQLite-only. SQL Server uses INFORMATION_SCHEMA or sys views.'],
+  [/\bsqlite_\w+/i,'sqlite_* tables are SQLite-only.'],
+  [/\bNULLS\s+(FIRST|LAST)\b/i,'NULLS FIRST / LAST is not T-SQL. Sort on (CASE WHEN col IS NULL THEN 1 ELSE 0 END) first.'],
+  [/\bUSING\s*\(/i,'JOIN ... USING (col) is not T-SQL. Write ON a.col = b.col.'],
+  [/\bNATURAL\s+JOIN\b/i,'NATURAL JOIN is not T-SQL. Write the join condition with ON.'],
+  [/\bAUTOINCREMENT\b/i,'AUTOINCREMENT is SQLite-only. Use IDENTITY(1,1).']
+];
+let _known=null;
+function knownNames(){
+  if(_known)return _known;
+  const k=new Set(),ints=new Set(),reals=new Set();
+  M.tables.forEach(t=>{k.add(t);M.info[t].cols.forEach(c=>{const n=c[1].toLowerCase();k.add(n);const ty=(c[2]||'').toUpperCase();if(/INT/.test(ty))ints.add(n);else if(/REAL|FLOA|DOUB|NUM|DEC/.test(ty))reals.add(n)})});
+  return (_known={k,ints,reals});
+}
+function lintTsql(sql){
+  const {s}=maskSql(sql);const E=[],W=[];const add=(a,m)=>{if(!a.includes(m))a.push(m)};
+  LINT_RULES.forEach(([re,msg])=>{if(re.test(s))add(E,msg)});
+  // ROUND needs a length argument
+  {const re=/\bROUND\s*\(/gi;let m;while((m=re.exec(s))){try{const {args}=callArgs(s,m.index+m[0].length-1);if(args.length<2)add(E,'ROUND needs two arguments in T-SQL: ROUND(x, 2).')}catch(e){}}}
+  const toks=tokenize(s);const K=knownNames();
+  // ORDER BY inside a subquery / CTE needs TOP or OFFSET
+  toks.forEach((t,k)=>{
+    if(t.u!=='ORDER'||!toks[k+1]||toks[k+1].u!=='BY'||t.d<1)return;
+    let o=-1;for(let j=k-1;j>=0;j--){if(toks[j].v==='('&&toks[j].d===t.d-1){o=j;break}}
+    if(o<0)return;
+    let c=toks.length;for(let j=k+1;j<toks.length;j++){if(toks[j].v===')'&&toks[j].d===t.d-1){c=j;break}}
+    const first=toks[o+1]&&toks[o+1].u;
+    if(first!=='SELECT'&&first!=='WITH')return;
+    let ok=false;for(let j=o+1;j<c;j++){if(toks[j].d===t.d&&(toks[j].u==='TOP'||toks[j].u==='OFFSET'))ok=true}
+    if(!ok)add(E,'ORDER BY is not allowed inside a subquery, derived table or CTE unless it also has TOP or OFFSET. Sort in the outer query instead.');
+  });
+  // select aliases are not visible in WHERE / HAVING / GROUP BY
+  const ENDC=new Set(['GROUP','HAVING','ORDER','UNION','INTERSECT','EXCEPT','OFFSET','FETCH','FOR',';']);
+  toks.forEach((t,k)=>{
+    let kind=null;
+    if(t.u==='WHERE')kind='WHERE';else if(t.u==='HAVING')kind='HAVING';else if(t.u==='GROUP'&&toks[k+1]&&toks[k+1].u==='BY')kind='GROUP BY';
+    if(!kind)return;
+    const d=t.d;let st=-1;
+    for(let j=k;j>=0;j--){if(toks[j].d<d)break;if(toks[j].d===d&&toks[j].u==='SELECT'){st=j;break}}
+    if(st<0)return;
+    const al=new Set();
+    for(let j=st;j<k;j++){if(toks[j].d===d&&toks[j].u==='FROM')break;if(toks[j].d===d&&toks[j].u==='AS'&&toks[j+1]&&toks[j+1].d===d&&/^[A-Za-z_]/.test(toks[j+1].v))al.add(toks[j+1].v.toLowerCase())}
+    if(!al.size)return;
+    const inner=new Set();toks.forEach((x,j)=>{if(x.u==='AS'&&x.d>d&&toks[j+1]&&/^[A-Za-z_]/.test(toks[j+1].v))inner.add(toks[j+1].v.toLowerCase())});
+    for(let j=k+(kind==='GROUP BY'?2:1);j<toks.length;j++){
+      const x=toks[j];if(x.d<d)break;
+      if(x.d===d&&ENDC.has(x.u)&&!(kind==='WHERE'&&false))break;
+      if(x.d!==d)continue;
+      const v=x.v.toLowerCase();
+      if(!/^[A-Za-z_]\w*$/.test(x.v)||!al.has(v)||K.k.has(v)||inner.has(v))continue;
+      const nx=toks[j+1],pv=toks[j-1];
+      if((nx&&(nx.v==='.'||nx.v==='('))||(pv&&pv.v==='.'))continue;
+      add(E,"Invalid column name '"+x.v+"': a column alias from SELECT cannot be used in "+kind+" in T-SQL. Repeat the expression, or put the query in a derived table / CTE and filter or group on the outside.");
+    }
+  });
+  // AVG over an integer column truncates in SQL Server
+  {const re=/\bAVG\s*\(\s*(?:\w+\.)?(\w+)\s*\)/gi;let m;while((m=re.exec(s))){const n=m[1].toLowerCase();if(K.ints.has(n)&&!K.reals.has(n))add(W,'AVG('+m[1]+') on an integer column returns an integer in SQL Server (it truncates). This engine returns a decimal. Use AVG(CAST('+m[1]+' AS FLOAT)) to match SQL Server.')}}
+  toks.forEach(t=>{if(t.v[0]==='"'&&t.v.length>2){const n=t.v.slice(1,-1).toLowerCase();if(!K.k.has(n))add(W,'Double quotes mean an identifier in T-SQL. Use single quotes for text: '+"'"+t.v.slice(1,-1)+"'.")}});
+  if(/\bSELECT\b[\s\S]*\bFROM\b[\s\S]*\bGROUP\s+BY\b/i.test(s))add(W,'T-SQL also requires every non-aggregated SELECT column to appear in GROUP BY. This editor does not check that rule, SQL Server does.');
+  return {errors:E,warnings:W};
+}
+
+/* ---- T-SQL scripts for the current database ---- */
+const MONEY_RE=/(amount|balance|price|cost|principal|rate|payment|interest|revenue|discount|margin|limit|fee|sales|tax|total)/i;
+function tsqlType(name,type){
+  const t=(type||'').toUpperCase();
+  if(/INT/.test(t))return 'INT';
+  if(/REAL|FLOA|DOUB/.test(t))return MONEY_RE.test(name)?'DECIMAL(18,2)':'FLOAT';
+  if(/NUM|DEC/.test(t))return 'DECIMAL(18,2)';
+  if(/(^|_)date$|_dt$/.test(name))return 'DATE';
+  return 'VARCHAR(100)';
+}
+function tableOrder(){const r=t=>t.startsWith('dim_')?0:t.startsWith('stg_')?1:t.startsWith('bridge_')?2:3;return M.tables.slice().sort((a,b)=>r(a)-r(b))}
+function ddlScript(){
+  const ord=tableOrder();let o='-- Schema for this practice database, generated for SQL Server (T-SQL)\n-- All data is invented. Review types before using for anything else.\n\n';
+  ord.slice().reverse().forEach(t=>{o+="IF OBJECT_ID('dbo."+t+"','U') IS NOT NULL DROP TABLE dbo."+t+';\n'});
+  o+='GO\n\n';
+  ord.forEach(t=>{
+    const cols=M.info[t].cols;const pks=cols.filter(c=>c[5]>0).sort((a,b)=>a[5]-b[5]);
+    o+='CREATE TABLE dbo.'+t+' (\n'+cols.map(c=>'  '+c[1].padEnd(26)+tsqlType(c[1],c[2])+((c[3]||c[5]>0)?' NOT NULL':' NULL')).join(',\n')+(pks.length?',\n  CONSTRAINT PK_'+t+' PRIMARY KEY ('+pks.map(c=>c[1]).join(', ')+')':'')+'\n);\nGO\n\n';
+  });
+  return o.trim()+'\n';
+}
+function insertScript(){
+  const lit=v=>v===null?'NULL':typeof v==='number'?String(v):"'"+String(v).replace(/'/g,"''")+"'";
+  let o='-- Data for the practice database (run the CREATE TABLE script first)\n\n';let total=0;
+  tableOrder().forEach(t=>{
+    const r=db.exec('SELECT * FROM '+t);if(!r.length)return;const {columns,values}=r[0];total+=values.length;
+    for(let i=0;i<values.length;i+=500){
+      o+='INSERT INTO dbo.'+t+' ('+columns.join(', ')+') VALUES\n'+values.slice(i,i+500).map(row=>'('+row.map(lit).join(', ')+')').join(',\n')+';\n';
+    }
+    o+='GO\n\n';
+  });
+  return {text:o.trim()+'\n',rows:total};
+}
+function copyText(txt,btn){
+  const done=()=>{const old=btn.textContent;btn.textContent='Copied';setTimeout(()=>{btn.textContent=old},1500)};
+  const fb=()=>{const ta=document.createElement('textarea');ta.value=txt;ta.style.position='fixed';ta.style.opacity='0';document.body.appendChild(ta);ta.select();try{document.execCommand('copy');done()}catch(e){btn.textContent='Copy failed'}ta.remove()};
+  if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(txt).then(done,fb);else fb();
+}
+
+/* ---------------- autocomplete (intellisense) ---------------- */
+const KW_COMMON=['SELECT','DISTINCT','FROM','WHERE','GROUP BY','HAVING','ORDER BY','ASC','DESC','JOIN','INNER JOIN','LEFT JOIN','RIGHT JOIN','FULL OUTER JOIN','CROSS JOIN','ON','AS','AND','OR','NOT','IN','EXISTS','BETWEEN','LIKE','IS NULL','IS NOT NULL','CASE','WHEN','THEN','ELSE','END','UNION','UNION ALL','INTERSECT','EXCEPT','WITH','OVER','PARTITION BY','ROWS BETWEEN','UNBOUNDED PRECEDING','CURRENT ROW','NULL','ALL'];
+const KW_TSQL=['TOP','OFFSET','FETCH NEXT','ROWS ONLY'];
+const KW_SQLITE=['LIMIT','OFFSET'];
+const FN_COMMON=['COUNT','SUM','AVG','MIN','MAX','ROUND','CAST','COALESCE','NULLIF','ABS','UPPER','LOWER','LTRIM','RTRIM','TRIM','REPLACE','ROW_NUMBER','RANK','DENSE_RANK','NTILE','LAG','LEAD','FIRST_VALUE','LAST_VALUE','IIF','FLOOR'];
+const FN_TSQL=['CONVERT','ISNULL','LEN','SUBSTRING','CHARINDEX','CONCAT','STRING_AGG','DATEDIFF','DATEADD','DATEPART','EOMONTH','YEAR','MONTH','DAY','GETDATE','CEILING'];
+const FN_SQLITE=['IFNULL','LENGTH','SUBSTR','INSTR','GROUP_CONCAT','julianday','strftime','date','datetime','RANDOM'];
+const NOT_ALIAS=new Set(['ON','WHERE','INNER','LEFT','RIGHT','FULL','CROSS','JOIN','GROUP','ORDER','HAVING','UNION','INTERSECT','EXCEPT','SET','USING','WITH','OUTER','NATURAL','LIMIT','OFFSET','FETCH','AS','SELECT']);
+function scopeOf(text){
+  const map={};const tabs=new Set();let m;
+  const re=/\b(?:FROM|JOIN)\s+(?:dbo\.)?\[?(\w+)\]?(?:\s+(?:AS\s+)?(\w+))?/gi;
+  while((m=re.exec(text))){const t=m[1].toLowerCase();if(!M.tables.includes(t))continue;tabs.add(t);map[t]=t;const a=m[2];if(a&&!NOT_ALIAS.has(a.toUpperCase()))map[a.toLowerCase()]=t}
+  M.tables.forEach(t=>{if(new RegExp('\\b'+t+'\\b','i').test(text))tabs.add(t)});
+  const ctes=[];const cre=/(?:\bWITH|,)\s*(\w+)\s+AS\s*\(/gi;while((m=cre.exec(text)))ctes.push(m[1]);
+  return {map,tabs:[...tabs],ctes};
+}
+function acContext(ta){
+  const pos=ta.selectionStart,text=ta.value,before=text.slice(0,pos);
+  const word=before.match(/[\w$]*$/)[0];const start=pos-word.length;const pre=before.slice(0,start);
+  const dm=pre.match(/(\w+)\.$/);const pv=pre.match(/(\w+)\s*$/);
+  return {word,start,pos,qual:dm?dm[1]:null,prev:pv?pv[1].toUpperCase():null,text,before};
+}
+function inStringOrComment(before){const line=before.slice(before.lastIndexOf('\n')+1);return ((line.match(/'/g)||[]).length%2===1)||/--/.test(line)||((before.match(/\/\*/g)||[]).length>(before.match(/\*\//g)||[]).length)}
+function acCandidates(c,force){
+  const q=c.word.toLowerCase();let list=[];
+  if(!c.qual&&!q&&!force)return [];
+  const tsql=dialect==='tsql';
+  const sc=scopeOf(c.text);
+  if(c.qual){
+    const t=sc.map[c.qual.toLowerCase()]||(M.tables.includes(c.qual.toLowerCase())?c.qual.toLowerCase():null);
+    if(!t)return [];
+    list=M.info[t].cols.map(x=>({text:x[1],kind:'col',detail:(x[2]||'').toLowerCase()+(x[5]?' · key':'')}));
+  } else if(c.prev==='FROM'||c.prev==='JOIN'){
+    list=M.tables.map(t=>({text:t,kind:'table',detail:M.info[t].cnt+' rows'})).concat(sc.ctes.map(n=>({text:n,kind:'table',detail:'CTE'})));
+  } else {
+    const seen=new Set();
+    (sc.tabs.length?sc.tabs:M.tables).forEach(t=>M.info[t].cols.forEach(x=>{if(seen.has(x[1]))return;seen.add(x[1]);list.push({text:x[1],kind:'col',detail:t})}));
+    Object.keys(sc.map).forEach(a=>{if(a!==sc.map[a])list.push({text:a,kind:'alias',detail:'alias of '+sc.map[a],ins:a+'.'})});
+    M.tables.forEach(t=>list.push({text:t,kind:'table',detail:M.info[t].cnt+' rows'}));
+    const fn=FN_COMMON.concat(tsql?FN_TSQL:FN_SQLITE),kw=KW_COMMON.concat(tsql?KW_TSQL:KW_SQLITE);
+    fn.forEach(f=>list.push({text:f,kind:'fn',detail:'function',ins:f+'('}));
+    kw.forEach(k=>list.push({text:k,kind:'kw',detail:'keyword'}));
+  }
+  const W={col:0,alias:0,table:1,fn:2,kw:3};
+  const scored=[];
+  list.forEach(it=>{const l=it.text.toLowerCase();let r;
+    if(!q)r=1;else if(l.startsWith(q))r=0;else if(q.length>=2&&l.includes('_'+q))r=1;else if(q.length>=2&&l.includes(q))r=2;else return;
+    scored.push([r*10+W[it.kind],it]);});
+  scored.sort((a,b)=>a[0]-b[0]);
+  return scored.slice(0,14).map(x=>x[1]);
+}
+const AC={open:false,items:[],sel:0,ctx:null,hold:false};
+function acHide(){AC.open=false;const p=$('#ac');if(p)p.hidden=true}
+function caretXY(ta,idx){
+  let m=$('#acMirror');if(!m){m=document.createElement('div');m.id='acMirror';document.body.appendChild(m)}
+  const cs=getComputedStyle(ta);
+  ['fontFamily','fontSize','fontWeight','lineHeight','letterSpacing','tabSize','paddingTop','paddingLeft','paddingRight','paddingBottom'].forEach(p=>{m.style[p]=cs[p]});
+  m.textContent=ta.value.slice(0,idx);const sp=document.createElement('span');sp.textContent='​';m.appendChild(sp);
+  const r=ta.getBoundingClientRect();
+  return {x:r.left+parseFloat(cs.borderLeftWidth)+sp.offsetLeft-ta.scrollLeft,y:r.top+parseFloat(cs.borderTopWidth)+sp.offsetTop-ta.scrollTop,lh:parseFloat(cs.lineHeight)||20};
+}
+function renderAc(){
+  const p=$('#ac');
+  p.innerHTML=AC.items.map((it,i)=>'<div class="ac-i'+(i===AC.sel?' on':'')+'" role="option" aria-selected="'+(i===AC.sel)+'" data-i="'+i+'"><span class="ac-k k-'+it.kind+'">'+({col:'col',table:'tbl',alias:'as',fn:'fn',kw:'kw'})[it.kind]+'</span><span class="ac-t">'+esc(it.text)+'</span><span class="ac-d">'+esc(it.detail||'')+'</span></div>').join('');
+  const on=p.querySelector('.on');if(on){if(on.offsetTop<p.scrollTop)p.scrollTop=on.offsetTop;else if(on.offsetTop+on.offsetHeight>p.scrollTop+p.clientHeight)p.scrollTop=on.offsetTop+on.offsetHeight-p.clientHeight}
+}
+function positionAc(){
+  const p=$('#ac'),ta=$('#sql');p.hidden=false;
+  const c=caretXY(ta,AC.ctx.start);const vw=window.innerWidth,vh=window.visualViewport?visualViewport.height:window.innerHeight;
+  const w=p.offsetWidth,h=p.offsetHeight;
+  let x=Math.max(8,Math.min(c.x,vw-w-8)),y=c.y+c.lh+2;
+  if(y+h>vh-8&&c.y-h-2>8)y=c.y-h-2;
+  p.style.left=x+'px';p.style.top=y+'px';
+}
+function acShow(force){
+  const ta=$('#sql');if(document.activeElement!==ta&&!force)return acHide();
+  const c=acContext(ta);if(inStringOrComment(c.before))return acHide();
+  const items=acCandidates(c,force);
+  if(!items.length||(items.length===1&&!force&&items[0].text.toLowerCase()===c.word.toLowerCase()&&!items[0].ins))return acHide();
+  AC.items=items;AC.sel=0;AC.ctx=c;AC.open=true;renderAc();positionAc();
+}
+function acAccept(i){
+  const it=AC.items[i],c=AC.ctx;if(!it)return;const ta=$('#sql');
+  const ins=it.ins||it.text;
+  ta.value=ta.value.slice(0,c.start)+ins+ta.value.slice(c.pos);
+  const p=c.start+ins.length;ta.focus();try{ta.setSelectionRange(p,p)}catch(_){}
+  saveDraft();highlight();acHide();
+  if(it.kind==='alias')acShow(true);
+}
+function acKey(ev){
+  if(ev.key===' '&&ev.ctrlKey){ev.preventDefault();acShow(true);return true}
+  if(!AC.open)return false;
+  if(ev.key==='ArrowDown'){ev.preventDefault();AC.sel=(AC.sel+1)%AC.items.length;renderAc();return true}
+  if(ev.key==='ArrowUp'){ev.preventDefault();AC.sel=(AC.sel-1+AC.items.length)%AC.items.length;renderAc();return true}
+  if((ev.key==='Enter'&&!ev.ctrlKey&&!ev.metaKey&&!ev.shiftKey)||ev.key==='Tab'){ev.preventDefault();acAccept(AC.sel);return true}
+  if(ev.key==='Escape'){ev.preventDefault();acHide();return true}
+  return false;
+}
+function acWire(){
+  const p=$('#ac'),ta=$('#sql');
+  p.addEventListener('mousedown',e=>e.preventDefault());
+  p.addEventListener('pointerdown',()=>{AC.hold=true;setTimeout(()=>{AC.hold=false},600)});
+  p.addEventListener('click',e=>{const it=e.target.closest('.ac-i');if(it)acAccept(+it.dataset.i)});
+  ta.addEventListener('blur',()=>setTimeout(()=>{if(!AC.hold)acHide()},200));
+  ta.addEventListener('click',acHide);
+  window.addEventListener('scroll',e=>{if(e.target!==p&&AC.open)positionAc()},true);
+  window.addEventListener('resize',()=>{if(AC.open)positionAc()});
+}
 
 /* ---------------- app ---------------- */
 let SQLm=null, db=null;
 let cur=store.get('cur',1); if(cur<0||cur>EX.length) cur=1;
-let solved=store.get('solved',{});
-let drafts=store.get('drafts',{});
+let dialect=store.get('dialect','tsql');
+const EXT=new Set(EX.map(e=>e.t));
+const keyOf=i=>i===0?'__sandbox':EX[i-1].t;
+const readRaw=k=>{try{const v=localStorage.getItem(k);return v?JSON.parse(v):null}catch(e){return null}};
+let solvedT=store.get('solvedT',null),draftsT=store.get('draftsT',null),migMsg='';
+if(solvedT===null||draftsT===null){
+  solvedT={};draftsT={};let ns=0,nd=0;
+  const absorb=(sv,dr,titles)=>{
+    if(sv)Object.keys(sv).forEach(k=>{if(sv[k]){const t=titles(+k);if(t&&EXT.has(t)&&!solvedT[t]){solvedT[t]=true;ns++}}});
+    if(dr)Object.keys(dr).forEach(k=>{const i=+k;const t=i===0?'__sandbox':titles(i);if(t&&typeof dr[k]==='string'&&dr[k].trim()&&draftsT[t]===undefined&&(t==='__sandbox'||EXT.has(t))){draftsT[t]=dr[k];nd++}});
+  };
+  absorb(readRaw(PREFIX+'solved'),readRaw(PREFIX+'drafts'),i=>EX[i-1]&&EX[i-1].t);
+  if(CFG.legacy)absorb(readRaw(CFG.legacy+'solved'),readRaw(CFG.legacy+'drafts'),i=>OLD_TITLES[i-1]);
+  store.set('solvedT',solvedT);store.set('draftsT',draftsT);
+  if(ns||nd)migMsg='<b>Progress restored.</b> Carried over '+ns+' solved question'+(ns===1?'':'s')+' and '+nd+' saved draft'+(nd===1?'':'s')+' from your earlier version, matched by question title.';
+}
+const saveDraft=()=>{draftsT[keyOf(cur)]=$('#sql').value;store.set('draftsT',draftsT)};
+const exSql=e=>dialect==='tsql'?(e.tsql||e.sql):e.sql, exHint=e=>dialect==='tsql'?(e.hintT||e.hint):e.hint, exWhy=e=>dialect==='tsql'?(e.whyT||e.why):e.why;
 let view=store.get('view','query');
 const rowsOf=res=>res&&res.length?res[res.length-1]:null;
 const norm=v=>v===null?'NULL':typeof v==='number'?(Math.round(v*100)/100).toFixed(2):String(v);
@@ -806,10 +1222,11 @@ function runSql(sql){
 }
 function renderEngine(r){
   let ver='';try{ver=db.exec('SELECT sqlite_version()')[0].values[0][0]}catch(e){}
-  $('#engName').textContent='SQLite '+ver+' \u00b7 in your browser (sql.js)';
+  $('#engName').textContent=dialect==='tsql'?'T-SQL mode \u00b7 translated and run on SQLite '+ver+' in your browser (not SQL Server)':'SQLite '+ver+' \u00b7 in your browser (sql.js)';
   const rows=r.res?r.res.values.length:0;
   const f=v=>v===null?'\u2013':(v<10?v.toFixed(1):Math.round(v))+' ms';
   let h='<div class="pipe"><div>Parse and plan<b>'+f(r.parseMs)+'</b></div><div>Execute and fetch<b>'+f(r.execMs)+'</b></div><div>Rows returned<b>'+rows+'</b></div><div>Statement<b>'+(r.single?'SELECT':'other')+'</b></div></div>';
+  if(r.translated)h+='<details class="tr"><summary>SQL actually executed (your T-SQL translated to SQLite)</summary><pre class="sol">'+esc(r.translated)+'</pre></details>';
   if(r.single){
     try{
       const pl=db.exec('EXPLAIN QUERY PLAN '+r.body);
@@ -817,7 +1234,7 @@ function renderEngine(r){
       const kids={};list.forEach(x=>{(kids[x[1]]=kids[x[1]]||[]).push(x)});
       const tag=d=>/^SCAN/.test(d)?['scan','full scan']:/^SEARCH/.test(d)?['idx','index lookup']:/TEMP B-TREE/.test(d)?['tmp','sort / group']:['oth','step'];
       const draw=id=>(kids[id]||[]).map(x=>{const t=tag(x[3]);return '<div class="node"><span class="tag '+t[0]+'">'+t[1]+'</span>'+esc(x[3])+'</div>'+(kids[x[0]]?'<div class="kids">'+draw(x[0])+'</div>':'')}).join('');
-      h+='<div class="small" style="margin-bottom:6px">Execution plan chosen by the engine (EXPLAIN QUERY PLAN)</div><div class="plan">'+(draw(0)||'No plan returned.')+'</div>';
+      h+='<div class="small" style="margin-bottom:6px">Execution plan chosen by the engine (EXPLAIN QUERY PLAN)'+(dialect==='tsql'?' \u00b7 this is SQLite\'s plan, not a SQL Server plan':'')+'</div><div class="plan">'+(draw(0)||'No plan returned.')+'</div>';
       h+='<p class="small" style="margin:8px 0 0"><b>full scan</b> reads every row of the table. <b>index lookup</b> jumps straight to matching rows. <b>sort / group</b> builds a temporary structure for ORDER BY, GROUP BY or DISTINCT. Fact tables are large, so scans on them are normal here.</p>';
     }catch(e){h+='<div class="small">Plan not available for this query.</div>'}
   } else h+='<div class="small">Execution plans are shown for single SELECT or WITH queries.</div>';
@@ -883,7 +1300,7 @@ function insertText(txt){
   const pre=before&&!/[\s(,.]$/.test(before)?' ':'';
   ta.value=before+pre+txt+after;const pos=s+pre.length+txt.length;
   ta.focus();try{ta.setSelectionRange(pos,pos)}catch(_){}
-  drafts[cur]=ta.value;store.set('drafts',drafts);highlight();
+  saveDraft();highlight();
   if(window.matchMedia('(max-width:1000px)').matches){setView('query')}
 }
 function setView(v){view=v;store.set('view',v);document.body.dataset.view=v;$('#segModel').setAttribute('aria-pressed',v==='model');$('#segQuery').setAttribute('aria-pressed',v==='query');if(v==='model')requestAnimationFrame(fit)}
@@ -901,7 +1318,7 @@ function selectEx(i){
     t.innerHTML='<span class="pill '+e.lv+'">Level '+e.L+' \u00b7 '+esc(LEVELS[e.L-1].name.split(':')[0])+'</span> <span class="small">Question '+i+' of '+EX.length+'</span><h2>'+esc(e.t)+'</h2><p style="margin:0">'+esc(e.q)+'</p><div class="expect">Expected columns: <code>'+esc(e.cols)+'</code></div>';
     $('#check').disabled=false;$('#hint').disabled=false;$('#solution').disabled=false;
   }
-  $('#sql').value=drafts[i]!==undefined?drafts[i]:(i===0?'SELECT * FROM '+CFG.sandbox+';':'');
+  $('#sql').value=draftsT[keyOf(i)]!==undefined?draftsT[keyOf(i)]:(i===0?(dialect==='tsql'?'SELECT TOP (10) * FROM '+CFG.sandbox+';':'SELECT * FROM '+CFG.sandbox+' LIMIT 10;'):'');
   verdict('','');$('#extra').innerHTML='';
   $('#result').innerHTML='<div class="small">Run a query to see rows here.</div>';$('#resMeta').textContent='';
   highlight();
@@ -910,19 +1327,30 @@ function drawPicker(){
   let h='<div class="lvg"><div class="lvl"><b>Sandbox</b>Free play</div><div class="chips"><button class="chip" data-i="0" type="button" aria-current="'+(cur===0)+'" title="Sandbox">0</button></div></div>';
   LEVELS.forEach(L=>{
     h+='<div class="lvg"><div class="lvl"><b>Level '+L.n+'</b>'+esc(L.name)+'</div><div class="chips">';
-    EX.forEach((e,k)=>{if(e.L!==L.n)return;const i=k+1;h+='<button class="chip '+e.lv+(solved[i]?' done':'')+'" data-i="'+i+'" type="button" aria-current="'+(cur===i)+'" title="'+esc(e.t)+'">'+i+'</button>'});
+    EX.forEach((e,k)=>{if(e.L!==L.n)return;const i=k+1;h+='<button class="chip '+e.lv+(solvedT[e.t]?' done':'')+'" data-i="'+i+'" type="button" aria-current="'+(cur===i)+'" title="'+esc(e.t)+'">'+i+'</button>'});
     h+='</div></div>';
   });
   $('#picker').innerHTML=h;
   $$('#picker .chip').forEach(c=>c.addEventListener('click',()=>selectEx(+c.dataset.i)));
-  const n=Object.values(solved).filter(Boolean).length;
+  const n=EX.filter(e=>solvedT[e.t]).length;
   $('#solvedLabel').textContent=n+' / '+EX.length+' solved';$('#bar').style.width=(n/EX.length*100)+'%';
 }
+function clearOut(){$('#result').innerHTML='';$('#resMeta').textContent=''}
 function doRun(){
-  const sql=$('#sql').value.trim();if(!sql)return null;
-  drafts[cur]=$('#sql').value;store.set('drafts',drafts);
-  try{const r=runSql(sql);renderResult(r);renderEngine(r);verdict('','');highlight();return r}
-  catch(e){verdict('no','<b>SQL error.</b> '+esc(e.message));$('#result').innerHTML='';$('#resMeta').textContent='';$('#engine').innerHTML='<div class="small">The engine rejected the statement at the parse step, so no plan was produced.</div>';return null}
+  const raw=$('#sql').value;if(!raw.trim())return null;
+  saveDraft();acHide();
+  let P={sql:raw,warn:[]};
+  if(dialect==='tsql'){
+    const L=lintTsql(raw);
+    if(L.errors.length){verdict('no','<b>SQL Server would reject this.</b><ul class="lint">'+L.errors.map(x=>'<li>'+esc(x)+'</li>').join('')+'</ul><div class="small" style="margin-top:6px">Fix these, or switch the editor to SQLite to run it as typed.</div>');clearOut();$('#engine').innerHTML='<div class="small">Stopped before execution: the T-SQL check failed.</div>';return null}
+    try{P={sql:tsqlToSqlite(raw),warn:L.warnings}}catch(e){verdict('no','<b>Not supported by this in-browser T-SQL engine.</b> '+esc(e.message));clearOut();return null}
+  }
+  try{
+    const r=runSql(P.sql);r.translated=(dialect==='tsql'&&P.sql.trim()!==raw.trim())?P.sql:null;
+    renderResult(r);renderEngine(r);highlight();
+    verdict(P.warn.length?'info':'',P.warn.length?'<b>Heads up (SQL Server differences)</b><ul class="lint">'+P.warn.map(x=>'<li>'+esc(x)+'</li>').join('')+'</ul>':'');
+    return r}
+  catch(e){verdict('no','<b>SQL error.</b> '+esc(e.message));clearOut();$('#engine').innerHTML='<div class="small">The engine rejected the statement at the parse step, so no plan was produced.</div>';return null}
 }
 function doCheck(){
   if(cur===0)return;
@@ -935,20 +1363,29 @@ function doCheck(){
   if(a.length!==b.length){verdict('no','Not yet. Your query returned '+a.length+' rows; the expected result has '+b.length+'. Check your joins and filters.');return}
   const k=rows=>rows.map(x=>x.map(norm).join('|')).sort();
   const ka=k(a),kb=k(b);
-  if(ka.every((v,i)=>v===kb[i])){solved[cur]=true;store.set('solved',solved);drawPicker();verdict('ok','<b>Correct.</b> '+esc(e.why))}
+  if(ka.every((v,i)=>v===kb[i])){solvedT[e.t]=true;store.set('solvedT',solvedT);drawPicker();verdict('ok','<b>Correct.</b> '+esc(exWhy(e)))}
   else{let d=0;for(let i=0;i<ka.length;i++)if(ka[i]!==kb[i])d++;verdict('no','Not yet. Right number of rows and columns, but values differ in about '+d+' row'+(d===1?'':'s')+'. Check aggregation, rounding and which rows are included.')}
 }
 function wire(){
   $('#run').addEventListener('click',doRun);
   $('#check').addEventListener('click',doCheck);
-  $('#hint').addEventListener('click',()=>{if(cur===0)return;const e=EX[cur-1];hinted=tablesIn(e.sql);highlight();$('#extra').innerHTML='<div class="verdict info"><b>Hint.</b> '+esc(e.hint)+'<div class="small" style="margin-top:6px">Dashed outlines in the data model mark the tables the solution uses.</div></div>'});
-  $('#solution').addEventListener('click',()=>{if(cur===0)return;const e=EX[cur-1];hinted=tablesIn(e.sql);highlight();$('#extra').innerHTML='<div class="verdict info"><b>Solution</b><pre class="sol">'+esc(e.sql)+'</pre><div class="row" style="margin-top:10px"><button class="btn sm" id="useSol" type="button">Load into editor</button></div><p style="margin:10px 0 0" class="small">'+esc(e.why)+'</p></div>';$('#useSol').addEventListener('click',()=>{$('#sql').value=e.sql;doRun()})});
+  $('#hint').addEventListener('click',()=>{if(cur===0)return;const e=EX[cur-1];hinted=tablesIn(e.sql);highlight();$('#extra').innerHTML='<div class="verdict info"><b>Hint.</b> '+esc(exHint(e))+'<div class="small" style="margin-top:6px">Dashed outlines in the data model mark the tables the solution uses.</div></div>'});
+  $('#solution').addEventListener('click',()=>{if(cur===0)return;const e=EX[cur-1];hinted=tablesIn(e.sql);highlight();$('#extra').innerHTML='<div class="verdict info"><b>Solution ('+(dialect==='tsql'?'T-SQL':'SQLite')+')</b><pre class="sol">'+esc(exSql(e))+'</pre><div class="row" style="margin-top:10px"><button class="btn sm" id="useSol" type="button">Load into editor</button></div><p style="margin:10px 0 0" class="small">'+esc(exWhy(e))+'</p></div>';$('#useSol').addEventListener('click',()=>{$('#sql').value=exSql(e);doRun()})});
   $('#sql').addEventListener('keydown',ev=>{
     if((ev.ctrlKey||ev.metaKey)&&ev.key==='Enter'){ev.preventDefault();doRun()}
+    else if(acKey(ev)){}
     else if(ev.key==='Tab'){ev.preventDefault();const t=ev.target,s=t.selectionStart;t.value=t.value.slice(0,s)+'  '+t.value.slice(t.selectionEnd);t.selectionStart=t.selectionEnd=s+2;highlight()}
   });
   let tm=null;
-  $('#sql').addEventListener('input',()=>{drafts[cur]=$('#sql').value;store.set('drafts',drafts);clearTimeout(tm);tm=setTimeout(highlight,150)});
+  $('#sql').addEventListener('input',()=>{saveDraft();clearTimeout(tm);tm=setTimeout(highlight,150);acShow(false)});
+  acWire();
+  const setD=d=>{dialect=d;store.set('dialect',d);$('#dT').setAttribute('aria-pressed',d==='tsql');$('#dS').setAttribute('aria-pressed',d==='sqlite');
+    $('#dnote').textContent=d==='tsql'?'T-SQL mode: your query is checked against SQL Server rules, translated, and run on SQLite in your browser. It is not run on a real SQL Server.':'SQLite mode: runs exactly as typed. Switch to T-SQL to practise SQL Server syntax.';
+    acHide();if(cur===0&&!draftsT.__sandbox)selectEx(0);verdict('','');$('#extra').innerHTML=''};
+  $('#dT').addEventListener('click',()=>setD('tsql'));$('#dS').addEventListener('click',()=>setD('sqlite'));setD(dialect);
+  $('#ddlBox').addEventListener('toggle',e=>{if(e.target.open&&!$('#ddlPre').textContent){$('#ddlPre').textContent=ddlScript();$('#insInfo').textContent=''}});
+  $('#cpDdl').addEventListener('click',e=>copyText(ddlScript(),e.currentTarget));
+  $('#cpIns').addEventListener('click',e=>{const r=insertScript();$('#insInfo').textContent=r.rows+' rows';copyText(r.text,e.currentTarget)});
   $('#zIn').addEventListener('click',()=>zoom(1.15));$('#zOut').addEventListener('click',()=>zoom(1/1.15));$('#zFit').addEventListener('click',fit);
   $('#segModel').addEventListener('click',()=>setView('model'));$('#segQuery').addEventListener('click',()=>setView('query'));
   let armed=false;
@@ -964,9 +1401,10 @@ function boot(){
   initSqlJs().then(SQL=>{
     SQLm=SQL;db=buildDb(SQL);
     $('#boot').hidden=true;$('#app').hidden=false;
-    window.__lab={db:()=>db,EX,M:()=>M};
+    window.__lab={db:()=>db,EX,M:()=>M,lint:lintTsql,tr:tsqlToSqlite,OLD_TITLES};
     document.body.dataset.view=view;
-    drawPicker();wire();drawModel();selectEx(cur);setView(view);
+    drawPicker();drawModel();wire();selectEx(cur);setView(view);
+    if(migMsg){const r=$('#restore');r.innerHTML=migMsg+' <button class="btn sm" id="rsX" type="button">Dismiss</button>';r.hidden=false;$('#rsX').onclick=()=>{r.hidden=true}}
   }).catch(e=>{$('#boot').textContent='The SQL engine failed to start: '+e.message});
 }
 boot();
