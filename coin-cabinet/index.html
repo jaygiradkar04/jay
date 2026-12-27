@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>The coin cabinet</title>
+<meta name="claude:search" content="An interactive coin collection album shown as an antique mahogany cabinet with a felt-lined tray. Pick up a coin, turn it over in 3D, inspect it with a loupe, read its history, see the coins at true relative size and on a timeline, take a close-up quiz, and add new coins from photos. Also a numismatic catalogue or coin collection tracker.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alegreya+Sans:ital,wght@0,400;0,500;0,700;1,400&family=IM+Fell+Great+Primer&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="band">
+  <h1>The coin cabinet</h1>
+  <p id="lede">Pick up any coin to turn it over and look closer.</p>
+</header>
+
+<main>
+<section class="band cab" aria-label="Coin tray">
+  <div class="drawers scroll" id="drawers" role="group" aria-label="Drawers"></div>
+  <div class="frame">
+    <div class="tools">
+      <label class="find"><span>Find</span><input id="find" type="search" placeholder="lotus, copper, 1968" autocomplete="off"></label>
+      <label class="find"><span>Arrange by</span><select id="sort"><option value="year">Oldest first</option><option value="new">Newest first</option><option value="dia">Largest first</option><option value="metal">Metal</option></select></label>
+      <button id="scale" type="button" aria-pressed="false">True size</button>
+      <button id="turn" type="button" aria-pressed="false">Turn all over</button>
+    </div>
+    <div class="tray" id="tray"></div>
+    <p id="none" hidden>No coin matches that. Try a country, a metal or a year.</p>
+  </div>
+</section>
+
+<section class="band line">
+  <h2 id="lineh">Where they fall in time</h2>
+  <div id="time"></div>
+</section>
+
+<section class="band doubt" id="doubts">
+  <h2>These coins need your eyes</h2>
+  <p>The photos could not settle these. Check the coin in your hand, or take a close-up with light from one side.</p>
+  <div id="dlist"></div>
+</section>
+
+<section class="band quiz">
+  <div class="lens"><div id="lens" role="img" aria-label="A close-up of part of one coin"></div></div>
+  <div>
+    <h2>Which coin is under the loupe?</h2>
+    <div id="opts"></div>
+    <p id="said" aria-live="polite">Pick the coin you think this detail comes from.</p>
+    <button id="next" type="button">Another coin</button>
+  </div>
+</section>
+</main>
+
+<footer class="band">
+  <p>Coins were cut out of your photos and squared up, and the dark coppers were brightened so the designs show. Their real colour is much darker. Sizes, weights and mintages are the catalogue figures for each type, not measurements of these coins.</p>
+  <p>Please don’t polish or clean them. Collectors prefer the original surface, and cleaning lowers the value.</p>
+</footer>
+
+<dialog id="exam" aria-labelledby="xname">
+  <div class="stage" id="stage">
+    <div class="turner" id="turner"></div>
+    <div class="glass" id="glass" hidden></div>
+    <p class="side" id="side"></p>
+    <div class="acts">
+      <button type="button" id="flip">Turn over</button>
+      <button type="button" id="loupe" aria-pressed="false">Loupe</button>
+      <button type="button" id="ring">Ring it</button>
+    </div>
+  </div>
+  <div class="card" id="card"></div>
+  <div class="nav">
+    <button type="button" id="prev">Previous</button>
+    <button type="button" id="nxt">Next</button>
+    <button type="button" id="shut">Put back</button>
+  </div>
+</dialog>
+
+<dialog id="add" aria-labelledby="addh">
+  <form id="form" method="dialog">
+    <h2 id="addh">Add a coin</h2>
+    <p class="hint">Choose a photo of each side, then drag it and use the sliders until the coin fills the outline.</p>
+    <label class="f">Shape<select id="f-shape"><option value="round">Round</option><option value="holed">Round with a hole</option><option value="square">Rounded square</option><option value="hex">Six-sided</option><option value="scallop">Eight scallops</option><option value="scallop12">Twelve scallops</option></select></label>
+    <div class="faces">
+      <fieldset id="face-obv"><legend>Front</legend></fieldset>
+      <fieldset id="face-rev"><legend>Back</legend></fieldset>
+    </div>
+    <div class="ask" id="askrow" hidden><button type="button" id="ask">Research this coin with Claude</button><p id="askmsg" aria-live="polite">Sends the cropped photos to Claude, which fills in what it can. Check it before saving.</p></div>
+    <div class="grid">
+      <label class="f wide">Name<input id="f-name" required maxlength="80"></label>
+      <label class="f">Drawer<input id="f-group" list="groups" required maxlength="40" placeholder="Country or theme"></label><datalist id="groups"></datalist>
+      <label class="f">Date on the coin<input id="f-when" maxlength="30" placeholder="1947"></label>
+      <label class="f">Value<input id="f-value" maxlength="60"></label>
+      <label class="f">Metal<input id="f-metal" maxlength="40"></label>
+      <label class="f">Diameter, mm<input id="f-dia" inputmode="decimal" maxlength="6"></label>
+      <label class="f">Weight, g<input id="f-weight" inputmode="decimal" maxlength="7"></label>
+      <label class="f">Mint mark<input id="f-mark" maxlength="80"></label>
+      <label class="f">Mintage<input id="f-mintage" maxlength="80"></label>
+      <label class="f wide">Its story<textarea id="f-story" rows="4" maxlength="1500"></textarea></label>
+      <label class="f wide">Anything uncertain<input id="f-doubt" maxlength="300"></label>
+    </div>
+    <p id="addmsg" role="status"></p>
+    <div class="nav"><button type="submit" id="save">Save to the cabinet</button><button type="button" id="cancel">Cancel</button></div>
+  </form>
+</dialog>
+
+<script src="coins.js"></script>
+<script src="app.js"></script>
+<script type="module">const h=self.claude?.hot,$=i=>document.getElementById(i),v=e=>/checkbox|radio/.test(e.type)?e.checked:e.value,was={},t={},L=new Promise(r=>addEventListener('DOMContentLoaded',r)).then(()=>document.querySelectorAll('input,textarea,select').forEach(e=>{if(/^[cr]|-o/.test(e.type)||!/[^a-z](file|select-m.*|pass(wd|words?|code|phrase|port)?|pwd|[a-z]*(secret|token)|(api|private)[\W_]*keys?|cc(n.*)?|(credit|debit)?card(n.*)?|cv[vc]|security[\W_]*(code|num.*)|ssn|iban|pin(code)?|t?otp|(account|routing)[\W_]*n(um(ber)?|o)|one-time)[^a-z]/i.test(['',e.type,e.id,e.name,e.autocomplete,e.ariaLabel,e.placeholder,e.labels?.[0]?.textContent,''].join().replace(/[A-Z]+/g,c=>' '+c)))was[e.id]=v(e)}));let n=0;for(const x of['keydown','pointerdown'])addEventListener(x,e=>e.isTrusted&&(n=0),true);addEventListener('input',e=>{t[e.target.id]=1;h?.snapshot(()=>({_:Object.keys(t).filter(i=>i in was&&$(i)).map(i=>[i,was[i],v($(i))]),n:n+1}))},true);h?.ready(async d=>{await L;if((n=d.n|0)<9)d._?.forEach(([i,a,b])=>{const e=$(i),c=e&&v(e);if(e&&was[i]===a&&c!==b)if(b===!!b)e.click();else if(e.value=b,e.value!==b)e.value=c;else for(const x of['input','change'])e.dispatchEvent(new Event(x,{bubbles:true}))})})</script>
+</body>
+</html>
