@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mosquito monitor</title>
+<style>
+:root { color-scheme: light dark; --bg:#f6f6f4; --surface:#fff; --text:#191919; --muted:#666; --grid:#e5e5e5; --series:#257de0; }
+@media (prefers-color-scheme: dark) { :root { --bg:#101010; --surface:#191919; --text:#efefef; --muted:#9c9c9c; --grid:#333; --series:#338ced; } }
+* { box-sizing: border-box; }
+body { margin:0; background:var(--bg); color:var(--text); font:15px/1.45 system-ui,sans-serif; }
+main { max-width:960px; margin:auto; padding:24px 16px 48px; }
+header { display:flex; flex-wrap:wrap; gap:12px; align-items:center; justify-content:space-between; }
+h1 { font-size:22px; margin:0; } h2 { font-size:15px; margin:0 0 12px; }
+select { font:inherit; color:inherit; background:var(--surface); border:1px solid var(--grid); border-radius:8px; padding:8px; }
+section { background:var(--surface); border-radius:12px; padding:16px; margin-top:16px; }
+#notice { background:var(--surface); border-left:3px solid var(--muted); padding:10px 14px; margin:16px 0 0; }
+.tiles { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:16px; }
+.tiles { margin-top:16px; } .tiles section { margin-top:0; }
+.label { color:var(--muted); font-size:13px; } .value { font-size:24px; font-weight:600; }
+svg { display:block; width:100%; height:auto; } svg text { fill:var(--muted); font-size:12px; }
+.bar { fill:var(--series); } .hit { fill:transparent; } .hit:hover + .bar, .hit:focus + .bar { opacity:.75; } .hit:focus { outline:none; }
+.grid { stroke:var(--grid); }
+#tip { position:fixed; pointer-events:none; background:var(--text); color:var(--bg); padding:6px 10px; border-radius:6px; font-size:13px; }
+.scroll { overflow:auto; max-height:340px; }
+table { border-collapse:collapse; width:100%; } th,td { text-align:left; padding:6px 12px 6px 0; border-bottom:1px solid var(--grid); white-space:nowrap; }
+th { color:var(--muted); font-weight:500; } td { font-variant-numeric:tabular-nums; }
+[hidden] { display:none !important; }
+</style>
+</head>
+<body><main>
+<header><h1>Mosquito monitor</h1><div>
+  <select id="device" aria-label="Device"><option value="">All devices</option></select>
+  <select id="days" aria-label="Time range"><option value="1">Last 24 hours</option><option value="7" selected>Last 7 days</option><option value="30">Last 30 days</option></select>
+</div></header>
+<p id="notice" hidden></p>
+<div class="tiles">
+  <section><div class="label">Detections</div><div class="value" id="count">–</div></section>
+  <section><div class="label">Busiest hour</div><div class="value" id="peak">–</div></section>
+  <section><div class="label">Typical wingbeat</div><div class="value" id="freq">–</div></section>
+  <section><div class="label">Last detection</div><div class="value" id="last">–</div></section>
+</div>
+<section><h2>Detections by hour of day</h2><div id="hours"></div></section>
+<section id="daybox"><h2>Detections by day</h2><div id="daily"></div></section>
+<section><h2>Recent detections</h2><div class="scroll"><table><thead><tr><th>Time</th><th>Device</th><th>Wingbeat</th><th>Confidence</th></tr></thead><tbody id="rows"></tbody></table></div></section>
+<div id="tip" hidden></div>
+</main>
+<script>
+const $ = id => document.getElementById(id), NS = "http://www.w3.org/2000/svg";
+let data = { events: [] };
+
+function el(tag, attrs, parent, text) {
+  const e = document.createElementNS(NS, tag);
+  for (const k in attrs) e.setAttribute(k, attrs[k]);
+  if (text !== undefined) e.textContent = text;
+  parent.append(e);
+  return e;
+}
+function columns(box, bars) {   // bars: [{label, name, n}]
+  const W = Math.max(260, box.clientWidth), H = 220, L = 36, B = 24, T = 10, step = (W - L) / bars.length, w = Math.max(2, Math.min(24, step - 2)), every = Math.ceil(52 / step);
+  const top = Math.max(1, ...bars.map(b => b.n));
+  const raw = top / 4, mag = 10 ** Math.floor(Math.log10(raw));
+  const tick = Math.max(1, [1, 2, 5, 10].map(m => m * mag).find(t => t >= raw)), max = Math.ceil(top / tick) * tick;
+  const y = v => T + (H - T - B) * (1 - v / max);
+  const svg = document.createElementNS(NS, "svg");
+  svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+  for (let v = 0; v <= max; v += tick) {
+    el("line", { x1: L, x2: W, y1: y(v), y2: y(v), class: "grid" }, svg);
+    el("text", { x: L - 8, y: y(v) + 4, "text-anchor": "end" }, svg, v);
+  }
+  bars.forEach((b, i) => {
+    const x = L + i * step + (step - w) / 2, h = y(0) - y(b.n), r = Math.min(4, h);
+    const text = `${b.name}: ${b.n} detection${b.n === 1 ? "" : "s"}`;
+    const hit = el("rect", { x: L + i * step, y: T, width: step, height: H - T - B, class: "hit", tabindex: 0, role: "img", "aria-label": text }, svg);
+    if (b.n) el("path", { class: "bar", "pointer-events": "none", d: `M${x},${y(0)}v${r - h}q0,${-r} ${r},${-r}h${w - 2 * r}q${r},0 ${r},${r}v${h - r}z` }, svg);
+    if (i % every === 0) el("text", { x: Math.min(x + w / 2, W - 20), y: H - 6, "text-anchor": "middle" }, svg, b.label);
+    const show = () => {
+      const t = $("tip"), q = hit.getBoundingClientRect();
+      t.textContent = text; t.hidden = false;
+      t.style.left = Math.max(4, Math.min(innerWidth - t.offsetWidth - 4, q.left + q.width / 2 - t.offsetWidth / 2)) + "px";
+      t.style.top = q.top - 8 + "px";
+    };
+    hit.onmouseenter = hit.onfocus = show;
+    hit.onmouseleave = hit.onblur = () => $("tip").hidden = true;
+  });
+  box.replaceChildren(svg);
+}
+function render() {
+  const device = $("device").value, days = +$("days").value;
+  const ev = data.events.filter(e => !device || e.device === device).map(e => ({ ...e, t: new Date(e.ts * 1000) }));
+  const hh = h => String(h % 24).padStart(2, "0") + ":00";
+  const hours = Array.from({ length: 24 }, (_, h) => ({ label: hh(h), name: `${hh(h)}–${hh(h + 1)}`, n: 0 }));
+  ev.forEach(e => hours[e.t.getHours()].n++);
+  columns($("hours"), hours);
+
+  const byDay = new Map(), now = new Date();
+  for (let i = days; i >= 0; i--) {
+    const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - i), s = d.toLocaleDateString([], { day: "numeric", month: "short" });
+    byDay.set(d.toDateString(), { label: s, name: s, n: 0 });
+  }
+  ev.forEach(e => { const d = byDay.get(e.t.toDateString()); if (d) d.n++; });
+  $("daybox").hidden = days === 1;
+  if (days > 1) columns($("daily"), [...byDay.values()]);
+
+  const peak = hours.reduce((a, b) => b.n > a.n ? b : a), f = ev.map(e => e.freq_hz).sort((a, b) => a - b);
+  $("count").textContent = ev.length.toLocaleString();
+  $("peak").textContent = ev.length ? peak.label : "–";
+  $("freq").textContent = ev.length ? Math.round(f[f.length >> 1]) + " Hz" : "–";
+  $("last").textContent = ev.length ? ev.at(-1).t.toLocaleString([], { weekday: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }) : "–";
+  $("rows").replaceChildren(...ev.slice(-50).reverse().map(e => {
+    const tr = document.createElement("tr");
+    for (const v of [e.t.toLocaleString(), e.device, Math.round(e.freq_hz) + " Hz", Math.round(e.confidence * 100) + "%"])
+      tr.insertCell().textContent = v;
+    return tr;
+  }));
+}
+async function load() {
+  const note = $("notice");
+  try {
+    const r = await fetch("/api/events?days=" + $("days").value);
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    data = await r.json();
+    const sel = $("device"), keep = sel.value, names = [...new Set(data.events.map(e => e.device))].sort();
+    if (keep && !names.includes(keep)) names.push(keep);
+    sel.replaceChildren(new Option("All devices", ""), ...names.map(n => new Option(n, n)));
+    sel.value = keep;
+    note.hidden = !data.demo && data.events.length > 0;
+    note.textContent = data.demo ? "Demo mode: these detections are simulated." : "No detections in this period yet.";
+    render();
+  } catch (e) {
+    note.hidden = false;
+    note.textContent = "Can't reach the server. Showing the last data loaded.";
+  }
+}
+$("days").onchange = load; $("device").onchange = render;
+addEventListener("resize", render);
+load(); setInterval(load, 15000);
+</script></body></html>

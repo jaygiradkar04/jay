@@ -1,0 +1,5 @@
+firmware/include/config.h
+firmware/.pio/
+__pycache__/
+.pytest_cache/
+*.db
