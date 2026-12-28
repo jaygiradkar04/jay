@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>The coin cabinet</title>
-<meta name="claude:search" content="An interactive coin collection album shown as an antique mahogany cabinet with a felt-lined tray. Pick up a coin, turn it over in 3D, inspect it with a loupe, read its history, see the coins at true relative size and on a timeline, take a close-up quiz, and add new coins from photos. Also a numismatic catalogue or coin collection tracker.">
+<meta name="claude:search" content="An interactive coin collection album shown as an antique mahogany cabinet with a felt-lined tray. Pick up a coin, turn it over in 3D, inspect it with a loupe, read its history, see the coins at true relative size and on a timeline, take a close-up quiz, check each coin’s estimated market price by condition, and add new coins from photos. Also a numismatic catalogue or coin collection tracker.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alegreya+Sans:ital,wght@0,400;0,500;0,700;1,400&family=IM+Fell+Great+Primer&display=swap">
 <link rel="stylesheet" href="style.css">
@@ -12,6 +12,7 @@
 <header class="band">
   <h1>The coin cabinet</h1>
   <p id="lede">Pick up any coin to turn it over and look closer.</p>
+  <p id="worth"></p>
 </header>
 
 <main>
@@ -20,7 +21,7 @@
   <div class="frame">
     <div class="tools">
       <label class="find"><span>Find</span><input id="find" type="search" placeholder="lotus, copper, 1968" autocomplete="off"></label>
-      <label class="find"><span>Arrange by</span><select id="sort"><option value="year">Oldest first</option><option value="new">Newest first</option><option value="dia">Largest first</option><option value="metal">Metal</option></select></label>
+      <label class="find"><span>Arrange by</span><select id="sort"><option value="year">Oldest first</option><option value="new">Newest first</option><option value="dia">Largest first</option><option value="price">Highest price first</option><option value="metal">Metal</option></select></label>
       <button id="scale" type="button" aria-pressed="false">True size</button>
       <button id="turn" type="button" aria-pressed="false">Turn all over</button>
     </div>
@@ -53,6 +54,7 @@
 
 <footer class="band">
   <p>Coins were cut out of your photos and squared up, and the dark coppers were brightened so the designs show. Their real colour is much darker. Sizes, weights and mintages are the catalogue figures for each type, not measurements of these coins.</p>
+  <p>Prices are estimates from collectors’ sales and dealer guides for each coin’s type, date and condition, checked on 28 December 2026. They are what a collector might pay, not an offer, and a dealer buying from you would pay less. Condition was judged from photos. Rupee figures use the Bank of Canada rates of 24 December 2026.</p>
   <p>Please don’t polish or clean them. Collectors prefer the original surface, and cleaning lowers the value.</p>
 </footer>
 
@@ -95,6 +97,8 @@
       <label class="f">Weight, g<input id="f-weight" inputmode="decimal" maxlength="7"></label>
       <label class="f">Mint mark<input id="f-mark" maxlength="80"></label>
       <label class="f">Mintage<input id="f-mintage" maxlength="80"></label>
+      <label class="f">Condition<select id="f-grade"><option value="">Not judged</option><option value="G">Good (heavily worn)</option><option value="VG">Very Good</option><option value="F">Fine</option><option value="VF">Very Fine</option><option value="XF">Extremely Fine</option><option value="AU">About Uncirculated</option><option value="UNC">Uncirculated</option></select></label>
+      <label class="f">Market price, US$<input id="f-price" inputmode="decimal" maxlength="9"></label>
       <label class="f wide">Its story<textarea id="f-story" rows="4" maxlength="1500"></textarea></label>
       <label class="f wide">Anything uncertain<input id="f-doubt" maxlength="300"></label>
     </div>
@@ -104,6 +108,7 @@
 </dialog>
 
 <script src="coins.js"></script>
+<script src="prices.js"></script>
 <script src="app.js"></script>
 <script type="module">const h=self.claude?.hot,$=i=>document.getElementById(i),v=e=>/checkbox|radio/.test(e.type)?e.checked:e.value,was={},t={},L=new Promise(r=>addEventListener('DOMContentLoaded',r)).then(()=>document.querySelectorAll('input,textarea,select').forEach(e=>{if(/^[cr]|-o/.test(e.type)||!/[^a-z](file|select-m.*|pass(wd|words?|code|phrase|port)?|pwd|[a-z]*(secret|token)|(api|private)[\W_]*keys?|cc(n.*)?|(credit|debit)?card(n.*)?|cv[vc]|security[\W_]*(code|num.*)|ssn|iban|pin(code)?|t?otp|(account|routing)[\W_]*n(um(ber)?|o)|one-time)[^a-z]/i.test(['',e.type,e.id,e.name,e.autocomplete,e.ariaLabel,e.placeholder,e.labels?.[0]?.textContent,''].join().replace(/[A-Z]+/g,c=>' '+c)))was[e.id]=v(e)}));let n=0;for(const x of['keydown','pointerdown'])addEventListener(x,e=>e.isTrusted&&(n=0),true);addEventListener('input',e=>{t[e.target.id]=1;h?.snapshot(()=>({_:Object.keys(t).filter(i=>i in was&&$(i)).map(i=>[i,was[i],v($(i))]),n:n+1}))},true);h?.ready(async d=>{await L;if((n=d.n|0)<9)d._?.forEach(([i,a,b])=>{const e=$(i),c=e&&v(e);if(e&&was[i]===a&&c!==b)if(b===!!b)e.click();else if(e.value=b,e.value!==b)e.value=c;else for(const x of['input','change'])e.dispatchEvent(new Event(x,{bubbles:true}))})})</script>
 </body>

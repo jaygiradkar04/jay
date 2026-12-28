@@ -30,13 +30,39 @@ const all = () => [...BASE, ...extra].map(c => {
   const set = notes[c.id]?.date;
   return set ? { ...c, when: set, year: parseInt(set) || c.year, settled: true } : c;
 });
+/* ---------- market price by condition ---------- */
+const PRICE = window.PRICES, GRADES = ['G', 'VG', 'F', 'VF', 'XF', 'AU', 'UNC'];
+const GRADE = { G: 'Good (heavily worn)', VG: 'Very Good (well worn)', F: 'Fine (clear, even wear)', VF: 'Very Fine (light wear)', XF: 'Extremely Fine (slight wear)', AU: 'About Uncirculated (a trace of wear)', UNC: 'Uncirculated (no wear)' };
+const gradeOf = c => { const g = notes[c.id]?.grade || PRICE.coins[c.id]?.grade || c.grade; return GRADE[g] ? g : ''; };
+const usd = v => '$' + v.toFixed(2);
+const inr = v => v * PRICE.inr < 1 ? 'under ₹1' : '₹' + Math.round(v * PRICE.inr).toLocaleString('en-IN');
+// The listed price at this grade; where none is listed, the nearest grades on either side set the limits.
+const priceOf = c => {
+  const p = PRICE.coins[c.id], own = parseFloat(c.price);
+  if (!p) return own > 0 ? { lo: own, hi: own, usd: usd(own), inr: inr(own) } : null;
+  const hit = p.v.filter(([y]) => y && y.split(' ').some(k => String(c.when).includes(k))), rows = (hit.length ? hit : p.v).map(x => x[1]);
+  const at = i => rows.map(x => x[GRADES[i]]).filter(v => v != null), g = GRADES.indexOf(gradeOf(c));
+  let lo, hi, pre = ''; const here = at(g);
+  if (here.length) { lo = Math.min(...here); hi = Math.max(...here); }
+  else {
+    let a = g - 1, b = g + 1; while (a >= 0 && !at(a).length) a--; while (b < GRADES.length && !at(b).length) b++;
+    const under = a >= 0 ? at(a) : [], over = b < GRADES.length ? at(b) : [];
+    if (under.length && over.length) { lo = Math.min(...under); hi = Math.max(...over); if (lo > hi) [lo, hi] = [hi, lo]; }
+    else { const only = under.length ? under : over; lo = Math.min(...only); hi = Math.max(...only); pre = under.length ? 'from ' : 'up to '; if (pre === 'from ') hi = lo; else lo = hi; }
+  }
+  const span = f => pre + (f(lo) === f(hi) ? f(hi) : `${f(lo)} to ${f(hi)}`);
+  return { lo, hi, usd: span(usd), inr: span(inr), listed: here.length > 0 };
+};
+const cap = s => s[0].toUpperCase() + s.slice(1);
+
 const pic = (c, side) => c.photos ? (c.photos[side] ? '/_blob/' + encodeURIComponent(c.photos[side]) : pic(c, side === 'obv' ? 'rev' : 'obv')) : `coins/${c.id}-${side}.webp`;
 const find = id => all().find(c => c.id === id);
 const metalKind = m => /brass/i.test(m) ? 'brass' : /zinc|^copper$|gold/i.test(m) ? 'copper' : /bronze/i.test(m) ? 'bronze' : /alumin/i.test(m) ? 'alu' : /silver/i.test(m) ? 'silver' : 'steel';
 const EDGE = { brass: '#7d6430', copper: '#8a5026', bronze: '#4b3524', alu: '#a3a7a9', silver: '#b5b7b4', steel: '#8b8f90' };
 const order = {
   year: (a, b) => (a.year || 9999) - (b.year || 9999), new: (a, b) => (b.year || 0) - (a.year || 0),
-  dia: (a, b) => (b.dia || 0) - (a.dia || 0), metal: (a, b) => a.metal.localeCompare(b.metal) || a.year - b.year };
+  dia: (a, b) => (b.dia || 0) - (a.dia || 0), metal: (a, b) => a.metal.localeCompare(b.metal) || a.year - b.year,
+  price: (a, b) => (priceOf(b)?.hi || 0) - (priceOf(a)?.hi || 0) };
 const shown = () => {
   const q = DAY.q.toLowerCase().split(/\s+/).filter(Boolean);
   return all().filter(c => DAY.group === 'All' || c.group === DAY.group)
@@ -54,6 +80,8 @@ const drawTabs = () => {
   $('groups').innerHTML = Object.keys(n).map(g => `<option value="${esc(g)}">`).join('');
   const ys = all().filter(c => !c.unplaced || c.settled).map(c => c.year).filter(Boolean);
   $('lede').textContent = `${all().length} coins, ${Math.min(...ys)} to ${Math.max(...ys)}. Pick one up to turn it over and look closer.`;
+  const worth = all().map(priceOf).filter(Boolean);
+  $('worth').textContent = `At current listed prices, in the condition each one is in, they add up to at most about ${usd(worth.reduce((t, p) => t + p.hi, 0))} (${inr(worth.reduce((t, p) => t + p.hi, 0))}).`;
 };
 let columns = 0;
 const drawTray = () => {
@@ -61,7 +89,7 @@ const drawTray = () => {
   const canAdd = !!(db && assets);
   let h = list.map(c => `<button type="button" class="well" data-id="${esc(c.id)}" aria-label="${esc(c.name)}, ${esc(c.when || 'undated')}">
     <span class="cup"><img src="${esc(pic(c, DAY.turned ? 'rev' : 'obv'))}" alt="" width="640" height="640" style="--d:${DAY.scale ? ((c.dia || 22) / max * 1.09).toFixed(3) : 1}"></span>
-    <span class="tick"><b>${esc(c.when || 'Undated')}</b>${esc(c.short || c.name)}</span></button>`).join('');
+    <span class="tick"><b>${esc(c.when || 'Undated')}</b>${esc(c.short || c.name)}${priceOf(c) ? `<i>${esc(priceOf(c).usd)}</i>` : ''}</span></button>`).join('');
   if (canAdd) h += `<button type="button" class="well plus" id="plus"><span class="cup" aria-hidden="true">+</span><span class="tick">Add a coin</span></button>`;
   columns = getComputedStyle(tray).gridTemplateColumns.split(' ').length;
   const used = list.length + canAdd, spare = (columns - used % columns) % columns;
@@ -119,7 +147,8 @@ $('dlist').onclick = pickDate;
 const chain = {};
 const saveNote = (id, part) => {
   notes[id] = { ...notes[id], ...part };
-  if ('date' in part) { drawTabs(); drawTray(); drawTime(); drawDoubts(); if (cur === id) drawCard(); }
+  if ('date' in part || 'grade' in part) { drawTabs(); drawTray(); drawTime(); drawDoubts(); if (cur === id) drawCard(); }
+  if ('grade' in part && cur === id) $('n-grade')?.focus();
   const say = $('saved'); if (say) say.textContent = 'Saving';
   chain[id] = (chain[id] || Promise.resolve()).then(() => db.doc('notes/' + id).set({ ...notes[id] }))
     .then(() => { const s = $('saved'); if (s && cur === id) s.textContent = 'Saved'; })
@@ -160,12 +189,22 @@ const drawCoin = c => {
     `<div class="fc" style="transform:translateZ(${t / 2 + .4}px)"><img src="${esc(pic(c, 'obv'))}" alt="Front of ${esc(c.name)}" draggable="false"></div>
      <div class="fc" style="transform:rotateY(180deg) translateZ(${t / 2 + .4}px)"><img src="${esc(pic(c, 'rev'))}" alt="Back of ${esc(c.name)}" draggable="false"></div></div>`;
 };
+const priceBlock = (c, can) => {
+  const p = PRICE.coins[c.id], v = priceOf(c), g = gradeOf(c), mine = notes[c.id]?.grade; if (!v && !g) return '';
+  const src = [p?.src, p?.src2].filter(Boolean);
+  return `<section class="price" aria-label="Market price"><h3>${v ? `${esc(cap(v.usd))} <span>${esc(v.inr)}</span>` : 'No price yet'}</h3>
+    ${p && can ? `<label>Condition<select id="n-grade">${GRADES.map(k => `<option value="${k}"${k === g ? ' selected' : ''}>${GRADE[k]}</option>`).join('')}</select></label>` : g ? `<p><b>${GRADE[g]}</b></p>` : ''}
+    ${p ? `<p>${mine && mine !== p.grade ? `You set this condition. From the photos it looked ${esc(GRADE[p.grade])}.` : `${esc(p.why)} Judged from your photos.`}${v.listed ? '' : ' No price is listed for this exact condition, so this comes from the nearest one.'}</p>` : ''}
+    ${p?.note ? `<p>${esc(p.note)}</p>` : ''}
+    <small>${p ? `Checked ${PRICE.checked}. ` : 'Price entered with this coin. '}${src.map(s => `<a href="${esc(s[1])}" target="_blank" rel="noopener">${esc(s[0])}</a>`).join(', ')}</small></section>`;
+};
 const drawCard = () => {
   const c = find(cur); if (!c) return;
   const rows = [['Value', c.value], ['Metal', c.metal], ['Weight', c.weight ? c.weight + ' g' : ''], ['Diameter', c.dia ? c.dia + ' mm' : ''], ['Mint mark', c.mark], ['Number made', c.mintage], ['Catalogue', c.ref]].filter(r => r[1]);
   const n = notes[c.id] || {}, can = db && assets;
   const src = (c.src || []).filter(s => /^https?:\/\//.test(s[1]));
   $('card').innerHTML = `<div><h2 id="xname">${esc(c.name)}</h2><p class="big">${esc(c.when || 'Undated')}, ${esc(c.group)}</p></div>
+    ${priceBlock(c, can)}
     ${c.story ? `<p>${esc(c.story)}</p>` : ''}
     ${c.doubt && !c.settled ? `<div class="warn light"><p>${esc(c.doubt)}</p>${can && c.options ? picker(c) : ''}</div>` : ''}
     ${c.settled ? `<p class="light">You set this date. <button type="button" id="unset">Undo</button></p>` : ''}
@@ -182,7 +221,7 @@ $('card').oninput = e => {
   const id = cur, val = e.target.value; notes[id] = { ...notes[id], [k]: val };
   clearTimeout(wait); wait = setTimeout(() => { wait = 0; saveNote(id, {}); }, 700);
 };
-$('card').addEventListener('change', e => { if (/^n-/.test(e.target.id) && wait) { clearTimeout(wait); wait = 0; saveNote(cur, {}); } });
+$('card').addEventListener('change', e => { if (e.target.id === 'n-grade') return saveNote(cur, { grade: e.target.value === PRICE.coins[cur]?.grade ? '' : e.target.value }); if (/^n-/.test(e.target.id) && wait) { clearTimeout(wait); wait = 0; saveNote(cur, {}); } });
 $('card').onclick = e => {
   if (e.target.id === 'unset') return saveNote(cur, { date: '' });
   if (e.target.id === 'edit') { const c = find(cur); exam.close(); return openAdd(c); }
@@ -328,7 +367,7 @@ const crop = (s, type) => new Promise((ok, no) => {
   c.toBlob(b => b ? ok(b) : no(new Error('crop')), type, .88);
 });
 const gate = () => { $('ask').disabled = !SIDES.some(s => face[s].img) || !!asking; };
-const FIELDS = ['name', 'group', 'when', 'value', 'metal', 'dia', 'weight', 'mark', 'mintage', 'story', 'doubt'];
+const FIELDS = ['name', 'group', 'when', 'value', 'metal', 'dia', 'weight', 'mark', 'mintage', 'grade', 'price', 'story', 'doubt'];
 let found = [];
 const clearForm = () => { FIELDS.forEach(k => $('f-' + k).value = ''); $('f-shape').value = 'round'; found = []; SIDES.forEach(s => { Object.assign(face[s], { img: null, x: 0, y: 0, zoom: 1, rot: 0 }); $('p-' + s).value = ''; $('z-' + s).value = 0; $('r-' + s).value = 0; }); };
 const openAdd = c => {
@@ -346,7 +385,7 @@ $('ask').onclick = async () => {
     const use = SIDES.filter(s => face[s].img), images = await Promise.all(use.map(s => crop(s, 'image/png')));
     const r = await sample.json(`You are a careful numismatist. The ${images.length} image(s) show ${use.map(s => s === 'obv' ? 'the front' : 'the back').join(' and ')} of one coin.${$('f-name').value ? ' The owner calls it: ' + $('f-name').value.slice(0, 80) + '.' : ''}
 Identify it. Read the date and mint mark only if they are actually legible; never guess them. Reply with only one JSON object with these string fields, using "" when unknown:
-{"name":"short plain name","group":"issuing country","when":"date as on the coin, Gregorian","value":"face value","metal":"","dia":"catalogue diameter in mm, digits only","weight":"catalogue weight in grams, digits only","mark":"mint mark and mint, or None visible","mintage":"","shape":"round|holed|square|hex|scallop","story":"two or three plain factual sentences on what is shown and why it is interesting","doubt":"what the photos cannot settle, or empty","sources":[{"title":"","url":"https://"}]}
+{"name":"short plain name","group":"issuing country","when":"date as on the coin, Gregorian","value":"face value","metal":"","dia":"catalogue diameter in mm, digits only","weight":"catalogue weight in grams, digits only","mark":"mint mark and mint, or None visible","mintage":"","grade":"condition, one of G|VG|F|VF|XF|AU|UNC, lowered for damage","price":"current market price in US dollars for that condition, digits only, empty unless you found one by searching","shape":"round|holed|square|hex|scallop","story":"two or three plain factual sentences on what is shown and why it is interesting","doubt":"what the photos cannot settle, or empty","sources":[{"title":"","url":"https://"}]}
 Only list sources you actually found by searching.`, { images, signal: asking.signal, ...(limits?.webSearch ? { webSearch: true } : {}) });
     if (!r || typeof r !== 'object') throw { code: 'invalid_json' };
     FIELDS.forEach(k => { if (typeof r[k] === 'string' || typeof r[k] === 'number') { const el = $('f-' + k); if (String(r[k]).trim()) el.value = String(r[k]).slice(0, el.maxLength > 0 ? el.maxLength : 1500); } });
@@ -370,7 +409,7 @@ $('form').onsubmit = async e => {
     const d = {}; FIELDS.forEach(k => d[k] = $('f-' + k).value.trim());
     const num = v => { const n = parseFloat(String(v).replace(',', '.')); return n > 0 ? n : null; };
     const y = /\d{3,4}/.exec(d.when);
-    const doc = { ...d, dia: num(d.dia), weight: num(d.weight), year: y ? +y[0] : null, short: d.value || d.name, shape: $('f-shape').value, photos, src: found.map(([title, url]) => ({ title, url })), added: editing?.added || new Date().toISOString() };
+    const doc = { ...d, dia: num(d.dia), weight: num(d.weight), price: num(d.price), year: y ? +y[0] : null, short: d.value || d.name, shape: $('f-shape').value, photos, src: found.map(([title, url]) => ({ title, url })), added: editing?.added || new Date().toISOString() };
     const ref = editing ? db.doc('coins/' + editing.id) : db.collection('coins').doc('c-' + Date.now().toString(36));
     await ref.set(doc);
     old.forEach(id => assets.delete(id).catch(() => { }));
